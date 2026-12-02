@@ -9,6 +9,7 @@
   let db = Store.load();
   let selectedItemId = db.items.length > 0 ? db.items[0].id : null;
   let searchQuery = '';
+  let selectedDepartmentFilter = 'ALL';
 
   // DOM References
   const elItemsList = document.getElementById('mainItemsList');
@@ -17,6 +18,7 @@
   const elSummary = document.getElementById('summaryCard');
   const elProjectTotal = document.getElementById('projectTotalCard');
   const elSearch = document.getElementById('searchMainItems');
+  const elFilterDept = document.getElementById('filterDepartment');
   const elToast = document.getElementById('toast');
 
   // Modals
@@ -24,6 +26,9 @@
   const formMainItem = document.getElementById('formMainItem');
   const modalPercentages = document.getElementById('modalPercentages');
   const formPercentages = document.getElementById('formPercentages');
+  const modalDepartments = document.getElementById('modalDepartments');
+  const formAddDepartment = document.getElementById('formAddDepartment');
+  const elDepartmentsList = document.getElementById('departmentsList');
 
   function esc(str) {
     return String(str ?? '')
@@ -79,23 +84,51 @@
     showToast('تم تكرار البند بجميع خاماته ومصنعياته', 'success');
   }
 
+  function renderDepartmentOptions() {
+    const depts = db.departments || Store.DEFAULT_DEPARTMENTS;
+    if (elFilterDept) {
+      const currentVal = selectedDepartmentFilter;
+      elFilterDept.innerHTML =
+        `<option value="ALL">جميع الأقسام (${db.items.length})</option>` +
+        depts
+          .map((d) => {
+            const count = db.items.filter((it) => (it.department || depts[0]) === d).length;
+            return `<option value="${esc(d)}">${esc(d)} (${count})</option>`;
+          })
+          .join('');
+      elFilterDept.value = currentVal === 'ALL' || depts.includes(currentVal) ? currentVal : 'ALL';
+      selectedDepartmentFilter = elFilterDept.value;
+    }
+
+    const fieldDept = document.getElementById('fieldItemDept');
+    if (fieldDept) {
+      fieldDept.innerHTML = depts.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+    }
+  }
+
   // ---------------------------------------------------------
   // Render Right Sidebar: Main BOQ Items List
   // ---------------------------------------------------------
   function renderSidebar() {
-    elItemsCount.textContent = db.items.length;
+    renderDepartmentOptions();
     const q = searchQuery.trim().toLowerCase();
-    const filtered = db.items.filter(
-      (it) =>
+    const filtered = db.items.filter((it) => {
+      const matchesDept =
+        selectedDepartmentFilter === 'ALL' ||
+        (it.department || db.departments[0]) === selectedDepartmentFilter;
+      const matchesQuery =
         !q ||
         it.code.toLowerCase().includes(q) ||
-        it.description.toLowerCase().includes(q)
-    );
+        it.description.toLowerCase().includes(q);
+      return matchesDept && matchesQuery;
+    });
+
+    elItemsCount.textContent = filtered.length;
 
     if (filtered.length === 0) {
       elItemsList.innerHTML = `
         <div class="text-center py-10 px-4 text-slate-400 text-sm">
-          لا توجد بنود حالياً. اضغط على "+ إضافة بند رئيسي جديد" أو استورد ملف JSON.
+          لا توجد بنود مطابقة. اضغط على "+ إضافة بند رئيسي جديد" أو غيّر فلتر القسم.
         </div>
       `;
       return;
@@ -105,6 +138,7 @@
       .map((item) => {
         const isActive = item.id === selectedItemId;
         const c = Calc.calcItem(item, db.percentages);
+        const deptName = item.department || db.departments[0];
         return `
           <div data-item-id="${esc(item.id)}"
             class="sidebar-item group relative p-3.5 rounded-xl border transition cursor-pointer ${
@@ -113,9 +147,14 @@
                 : 'bg-white border-slate-200 hover:border-brand-300 hover:bg-slate-50/60'
             }">
             <div class="flex items-start justify-between gap-2 mb-1.5">
-              <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-extrabold ${
-                isActive ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700'
-              }">${esc(item.code)}</span>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-extrabold ${
+                  isActive ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700'
+                }">${esc(item.code)}</span>
+                <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                  ${esc(deptName)}
+                </span>
+              </div>
 
               <div class="flex items-center gap-1 opacity-85 group-hover:opacity-100">
                 <button type="button" data-action="duplicate-item" data-id="${esc(item.id)}" title="تكرار البند"
@@ -282,13 +321,24 @@
       <!-- Selected Main Item Header Card -->
       <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
         <div class="flex flex-wrap items-start justify-between gap-3 mb-3">
-          <div class="flex items-center gap-2.5">
+          <div class="flex flex-wrap items-center gap-2">
             <span class="px-3 py-1 rounded-lg bg-brand-600 text-white text-xs font-extrabold tracking-wide">
               ${esc(item.code)}
             </span>
             <span class="text-xs font-semibold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">
               الوحدة: <strong class="text-slate-800">${esc(item.unit)}</strong>
             </span>
+            <select id="inlineItemDept" title="تغيير القسم"
+              class="px-2.5 py-1 text-xs font-bold rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-800 focus:ring-2 focus:ring-indigo-500/20 outline-none cursor-pointer">
+              ${(db.departments || [])
+                .map(
+                  (d) =>
+                    `<option value="${esc(d)}" ${
+                      (item.department || db.departments[0]) === d ? 'selected' : ''
+                    }>${esc(d)}</option>`
+                )
+                .join('')}
+            </select>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
@@ -514,6 +564,30 @@
       }
     }
 
+    const deptRowsHtml = (db.departments || [])
+      .map((dept) => {
+        const deptItems = db.items.filter((it) => (it.department || db.departments[0]) === dept);
+        if (deptItems.length === 0) return '';
+        const deptTotal = deptItems.reduce(
+          (sum, it) => sum + Calc.calcItem(it, db.percentages).totalItemPrice,
+          0
+        );
+        const sharePct = proj.grandTotal > 0 ? ((deptTotal / proj.grandTotal) * 100).toFixed(1) : '0.0';
+        return `
+          <div class="flex items-center justify-between gap-2 py-1 border-b border-white/10 last:border-b-0">
+            <div class="truncate">
+              <span class="text-slate-200 font-semibold">${esc(dept)}</span>
+              <span class="text-[10px] text-brand-300">(${deptItems.length})</span>
+            </div>
+            <div class="text-left whitespace-nowrap">
+              <span class="font-bold text-white">${Calc.formatMoney(deptTotal)} ج.م</span>
+              <span class="text-[10px] text-brand-200 mr-1">(${sharePct}%)</span>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
     elProjectTotal.innerHTML = `
       <div class="flex items-center justify-between mb-3">
         <span class="text-xs font-bold text-brand-200">إجمالي المقايسة الكلي</span>
@@ -536,6 +610,15 @@
           <span class="font-bold text-emerald-300">${Calc.formatMoney(proj.totalReserve)} ج.م</span>
         </div>
       </div>
+
+      ${
+        deptRowsHtml
+          ? `<div class="mt-4 pt-3 border-t border-white/15">
+               <div class="text-[11px] font-bold text-brand-200 mb-2">ملخص إجماليات الأقسام</div>
+               <div class="space-y-1 text-[11px]">${deptRowsHtml}</div>
+             </div>`
+          : ''
+      }
     `;
   }
 
@@ -566,15 +649,48 @@
   });
 
   function openMainItemModal(item = null) {
+    renderDepartmentOptions();
     document.getElementById('modalMainItemTitle').textContent = item
       ? 'تعديل بيانات البند الرئيسي'
       : 'إضافة بند رئيسي جديد';
     document.getElementById('fieldItemId').value = item ? item.id : '';
+    const defaultDept =
+      selectedDepartmentFilter !== 'ALL'
+        ? selectedDepartmentFilter
+        : db.departments[0] || Store.DEFAULT_DEPARTMENTS[0];
+    document.getElementById('fieldItemDept').value = item ? item.department || defaultDept : defaultDept;
     document.getElementById('fieldItemCode').value = item ? item.code : '';
     document.getElementById('fieldItemUnit').value = item ? item.unit : 'م.ط';
     document.getElementById('fieldItemQty').value = item ? item.quantity : 1;
     document.getElementById('fieldItemDesc').value = item ? item.description : '';
     openModal(modalMainItem);
+  }
+
+  function renderDepartmentsModal() {
+    const depts = db.departments || [];
+    elDepartmentsList.innerHTML = depts
+      .map((dept, idx) => {
+        const count = db.items.filter((it) => (it.department || depts[0]) === dept).length;
+        return `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70">
+            <div class="flex-1 min-w-0">
+              <div class="text-sm font-bold text-slate-800 truncate">${esc(dept)}</div>
+              <div class="text-[11px] text-slate-500">${count} بنود</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button type="button" data-dept-action="rename" data-dept-index="${idx}"
+                class="px-2.5 py-1 rounded-lg text-xs font-bold text-brand-700 bg-brand-50 hover:bg-brand-100 transition cursor-pointer">
+                تعديل
+              </button>
+              <button type="button" data-dept-action="delete" data-dept-index="${idx}"
+                class="px-2 py-1 rounded-lg text-xs font-bold text-rose-600 bg-rose-50 hover:bg-rose-100 transition cursor-pointer">
+                🗑️
+              </button>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
   }
 
   // ---------------------------------------------------------
@@ -585,6 +701,13 @@
     renderSidebar();
   });
 
+  if (elFilterDept) {
+    elFilterDept.addEventListener('change', (e) => {
+      selectedDepartmentFilter = e.target.value;
+      renderSidebar();
+    });
+  }
+
   document.getElementById('btnAddMainItem').addEventListener('click', () => {
     openMainItemModal(null);
   });
@@ -592,6 +715,7 @@
   formMainItem.addEventListener('submit', (e) => {
     e.preventDefault();
     const id = document.getElementById('fieldItemId').value;
+    const department = document.getElementById('fieldItemDept').value;
     const code = document.getElementById('fieldItemCode').value.trim();
     const unit = document.getElementById('fieldItemUnit').value.trim();
     const quantity = parseFloat(document.getElementById('fieldItemQty').value) || 0;
@@ -600,6 +724,7 @@
     if (id) {
       const target = db.items.find((it) => it.id === id);
       if (target) {
+        target.department = department;
         target.code = code;
         target.unit = unit;
         target.quantity = quantity;
@@ -609,6 +734,7 @@
     } else {
       const newItem = {
         id: Store.uid('item'),
+        department,
         code,
         unit,
         quantity,
@@ -811,6 +937,15 @@
   elCenter.addEventListener('change', (e) => {
     const item = getSelectedItem();
     if (!item) return;
+
+    if (e.target.id === 'inlineItemDept') {
+      item.department = e.target.value;
+      persist();
+      renderAll();
+      showToast('تم نقل البند إلى القسم المحدد', 'success');
+      return;
+    }
+
     const { type, id, field } = e.target.dataset;
     if (field !== 'included') return;
 
@@ -929,13 +1064,80 @@
     }
   });
 
-  // Reset / Clear Workspace
-  document.getElementById('btnResetDemo').addEventListener('click', () => {
-    if (confirm('هل تريد مسح جميع البنود الحالية والبدء بقاعدة بيانات فارغة؟')) {
-      db = Store.resetToSample();
-      selectedItemId = null;
+  // Manage Departments Modal
+  document.getElementById('btnManageDepartments').addEventListener('click', () => {
+    renderDepartmentsModal();
+    openModal(modalDepartments);
+  });
+
+  formAddDepartment.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const input = document.getElementById('inputNewDeptName');
+    const name = input.value.trim();
+    if (!name) return;
+    if (db.departments.includes(name)) {
+      showToast('هذا القسم موجود بالفعل', 'error');
+      return;
+    }
+    db.departments.push(name);
+    input.value = '';
+    persist();
+    renderDepartmentsModal();
+    renderAll();
+    showToast('تمت إضافة القسم بنجاح', 'success');
+  });
+
+  elDepartmentsList.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-dept-action]');
+    if (!btn) return;
+    const idx = parseInt(btn.dataset.deptIndex, 10);
+    const oldName = db.departments[idx];
+    if (!oldName) return;
+
+    if (btn.dataset.deptAction === 'rename') {
+      const newName = prompt('أدخل الاسم الجديد للقسم:', oldName);
+      if (!newName || !newName.trim() || newName.trim() === oldName) return;
+      const trimmed = newName.trim();
+      if (db.departments.includes(trimmed)) {
+        showToast('يوجد قسم آخر بهذا الاسم', 'error');
+        return;
+      }
+      db.departments[idx] = trimmed;
+      db.items.forEach((it) => {
+        if (it.department === oldName) it.department = trimmed;
+      });
+      if (selectedDepartmentFilter === oldName) selectedDepartmentFilter = trimmed;
+      persist();
+      renderDepartmentsModal();
       renderAll();
-      showToast('تم مسح البيانات والبدء من جديد');
+      showToast('تم تعديل اسم القسم بنجاح', 'success');
+    } else if (btn.dataset.deptAction === 'delete') {
+      if (db.departments.length <= 1) {
+        showToast('يجب الإبقاء على قسم واحد على الأقل', 'error');
+        return;
+      }
+      if (!confirm(`هل تريد حذف قسم "${oldName}"؟ سيتم نقل بنوده إلى القسم الافتراضي الأول.`)) return;
+      db.departments.splice(idx, 1);
+      const fallback = db.departments[0];
+      db.items.forEach((it) => {
+        if (it.department === oldName) it.department = fallback;
+      });
+      if (selectedDepartmentFilter === oldName) selectedDepartmentFilter = 'ALL';
+      persist();
+      renderDepartmentsModal();
+      renderAll();
+      showToast('تم حذف القسم ونقل بنوده');
+    }
+  });
+
+  // Reset / Restore Default 23 Items
+  document.getElementById('btnResetDemo').addEventListener('click', () => {
+    if (confirm('هل تريد استعادة البيانات الافتراضية (23 بند تكييف وتهوية)؟ سيتم استبدال البيانات الحالية.')) {
+      db = Store.resetToSample();
+      selectedDepartmentFilter = 'ALL';
+      selectedItemId = db.items.length > 0 ? db.items[0].id : null;
+      renderAll();
+      showToast('تمت استعادة الـ 23 بنداً الافتراضية بنجاح', 'success');
     }
   });
 

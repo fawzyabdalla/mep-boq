@@ -1,18 +1,30 @@
-window.MEP_DEFAULT_DB = {
-  "version": 2,
+window.DEFAULT_BOQ_DATA = {
+  "version": 4,
   "percentages": {
     "vat": 14,
     "insuranceTaxes": 6.6,
     "overheads": 3.4,
-    "profit": 10
+    "profit": 10,
+    "roundingStep": 5
   },
+  "departments": [
+    "تكييف وتهوية (HVAC)",
+    "مكافحة حريق (Firefighting)",
+    "أعمال صحية وسباكة (Plumbing)",
+    "غازات طبية وصناعية (Medical & Industrial Gases)",
+    "محطات التبريد والمضخات (Chilled Water & Pump Rooms)",
+    "أعمال عامة ومساعدة (General & Builder's Works)"
+  ],
   "items": [
     {
       "id": "hvac_item_1",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "1",
       "description": "Supply and install thermal insulation for duct work according   Galvanized Duct Insulation",
       "unit": "م2",
       "quantity": 1260,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_1_1",
@@ -100,10 +112,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_2",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "7.1",
       "description": "Supply, installation connecting, testing and commissioning of galvanized or black steel or stainless steel materials fabricated  Galvanized Duct Work",
       "unit": "كجم",
       "quantity": 8755,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_2_1",
@@ -200,10 +215,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_3",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "2.1",
       "description": "CHILLED WATER PIPES INSULATION  Supply, installation  Piping work of 25 mm",
       "unit": "م/ط",
       "quantity": 126,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_3_1",
@@ -255,10 +273,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_4",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "2.2",
       "description": "Piping work of 32 mm",
       "unit": "م/ط",
       "quantity": 218,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_4_1",
@@ -310,10 +331,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_5",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "2.3",
       "description": "Piping work of 40 mm",
       "unit": "م/ط",
       "quantity": 172,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_5_1",
@@ -365,10 +389,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_6",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "2.4",
       "description": "Piping work of 50 mm",
       "unit": "م/ط",
       "quantity": 106,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_6_1",
@@ -420,10 +447,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_7",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "2.5",
       "description": "Piping work of 65 mm",
       "unit": "م/ط",
       "quantity": 178,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_7_1",
@@ -475,10 +505,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_8",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "2.6",
       "description": "Piping work of 75 mm",
       "unit": "م/ط",
       "quantity": 90,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_8_1",
@@ -530,10 +563,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_9",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "2.7",
       "description": "Piping work of 100 mm",
       "unit": "م/ط",
       "quantity": 117,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_9_1",
@@ -585,10 +621,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_10",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "3.1",
       "description": "15100: HVAC PIPING  Supply and install Piping work of 25 mm",
       "unit": "م/ط",
       "quantity": 165,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_10_1",
@@ -667,10 +706,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_11",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "3.2",
       "description": "Piping work of 32 mm",
       "unit": "م/ط",
       "quantity": 66,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_11_1",
@@ -749,10 +791,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_12",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "3.3",
       "description": "Piping work of 40 mm",
       "unit": "م/ط",
       "quantity": 93,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_12_1",
@@ -831,10 +876,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_13",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "3.4",
       "description": "Piping work of 50 mm",
       "unit": "م/ط",
       "quantity": 60,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_13_1",
@@ -913,10 +961,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_14",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "3.5",
       "description": "Piping work of 65 mm",
       "unit": "م/ط",
       "quantity": 700,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_14_1",
@@ -995,10 +1046,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_15",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "3.5",
       "description": "Piping work of 75 mm",
       "unit": "م/ط",
       "quantity": 40,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_15_1",
@@ -1077,10 +1131,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_16",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "3.6",
       "description": "Piping work of 100 mm",
       "unit": "م/ط",
       "quantity": 120,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_16_1",
@@ -1159,10 +1216,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_17",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "4.1",
       "description": "FAN COIL UNITS  Supply and installation   FCU-03",
       "unit": "عدد",
       "quantity": 27,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_17_1",
@@ -1275,10 +1335,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_18",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "5.1.1",
       "description": "SUPPLY LINEAR DIFFUSERS  1 Slots, 25mm Slot Width, 1.2m Length, NS ϕ150mm",
       "unit": "عدد",
       "quantity": 162,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_18_1",
@@ -1319,10 +1382,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_19",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "5.2.1",
       "description": "RETURN LINEAR DIFFUSERS  1 Slots, 25mm Slot Width, 1.2m Length, NS ϕ150mm",
       "unit": "عدد",
       "quantity": 162,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_19_1",
@@ -1363,10 +1429,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_20",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "5.3.1",
       "description": "DUMMY LINEAR DIFFUSERS  1 Slots, 25mm Slot Width, 1.2m Length",
       "unit": "عدد",
       "quantity": 99,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_20_1",
@@ -1407,10 +1476,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_21",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "5.4.1",
       "description": "EXHAUST GRILLES  EAG 150X150",
       "unit": "عدد",
       "quantity": 72,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_21_1",
@@ -1435,10 +1507,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_22",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "6",
       "description": "Provide all labor and materials required to conduct the testing and balancing required under the specification.  Include to hire separate, independent specialized sub contractor to do that work.",
       "unit": "1.s",
       "quantity": 1,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_22_1",
@@ -1463,10 +1538,13 @@ window.MEP_DEFAULT_DB = {
     },
     {
       "id": "hvac_item_23",
+      "department": "تكييف وتهوية (HVAC)",
       "code": "7",
       "description": "The contractor will provide builder's work as required by the HVAC Systems including, but not limited to, the following: holes, mortices, chases and the like required in the structure",
       "unit": "l.s",
       "quantity": 1,
+      "isManualRate": false,
+      "manualRate": null,
       "materials": [
         {
           "id": "mat_23_1",

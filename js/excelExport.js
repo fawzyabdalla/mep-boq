@@ -193,132 +193,175 @@ window.MEPExcelExport = (() => {
       });
     });
 
+    const depts = Array.isArray(db.departments) && db.departments.length > 0
+      ? db.departments
+      : ['تكييف وتهوية (HVAC)'];
+
+    // Group items by department preserving department order
+    const deptGroups = [];
+    depts.forEach((dept) => {
+      const deptItems = items.filter((it) => (it.department || depts[0]) === dept);
+      if (deptItems.length > 0) {
+        deptGroups.push({ dept, items: deptItems });
+      }
+    });
+    // Any items with a department not in db.departments
+    const extraItems = items.filter((it) => it.department && !depts.includes(it.department));
+    if (extraItems.length > 0) {
+      deptGroups.push({ dept: extraItems[0].department, items: extraItems });
+    }
+
     let curRow = 5;
-    items.forEach((item) => {
-      const checkedMats = (item.materials || []).filter((m) => m.included);
-      const checkedLabs = (item.laborStages || []).filter((l) => l.included);
-      const blockHeight = Math.max(1, checkedMats.length, checkedLabs.length);
-      const rStart = curRow;
-      const rEnd = curRow + blockHeight - 1;
+    const deptRanges = [];
 
-      // Main item identity on rStart
-      const rowMain = wsAnalysis.getRow(rStart);
-      rowMain.getCell(2).value = item.code;
-      rowMain.getCell(3).value = item.description;
-      rowMain.getCell(4).value = item.unit;
-      rowMain.getCell(5).value = Number(item.quantity) || 0;
-
-      styleCell(rowMain.getCell(2), { bold: true });
-      styleCell(rowMain.getCell(3), { align: 'right', wrap: true });
-      styleCell(rowMain.getCell(4), { align: 'center' });
-      styleCell(rowMain.getCell(5), { bold: true, numFmt: '#,##0.00' });
-
-      // Sub-rows for checked materials & labor stages
-      for (let i = 0; i < blockHeight; i++) {
-        const r = rStart + i;
-        const row = wsAnalysis.getRow(r);
-        const mat = checkedMats[i];
-        const lab = checkedLabs[i];
-
-        if (i > 0) {
-          for (let c = 2; c <= 5; c++) {
-            styleCell(row.getCell(c), { fillArgb: 'FFD9D9D9' });
-          }
-        }
-
-        if (mat) {
-          const wasteDec = (Number(mat.wastePct) || 0) / 100;
-          row.getCell(6).value = mat.name;
-          row.getCell(7).value = mat.unit;
-          row.getCell(8).value = Number(mat.consumptionRate) || 0;
-          row.getCell(9).value = { formula: `H${r}*${wasteDec}` };
-          row.getCell(10).value = { formula: `(H${r}+I${r})*$E$${rStart}` };
-          row.getCell(11).value = Number(mat.unitPrice) || 0;
-          row.getCell(12).value = { formula: `(H${r}+I${r})*K${r}` };
-          row.getCell(13).value = { formula: `J${r}*K${r}` };
-
-          styleCell(row.getCell(6), { align: 'right' });
-          styleCell(row.getCell(7), { align: 'center' });
-          styleCell(row.getCell(8), { fillArgb: 'FFE2EFDA', numFmt: '#,##0.00' });
-          styleCell(row.getCell(9), { fillArgb: 'FFE2EFDA', numFmt: '#,##0.00' });
-          styleCell(row.getCell(10), { fillArgb: 'FFDDEBF7', numFmt: '#,##0.00' });
-          styleCell(row.getCell(11), { numFmt: '#,##0.00' });
-          styleCell(row.getCell(12), { fillArgb: 'FFE2EFDA', numFmt: '#,##0.00' });
-          styleCell(row.getCell(13), { fillArgb: 'FFDDEBF7', numFmt: '#,##0.00' });
-        } else {
-          for (let c = 6; c <= 13; c++) {
-            styleCell(row.getCell(c), { fillArgb: 'FFD9D9D9' });
-          }
-        }
-
-        if (lab) {
-          row.getCell(14).value = lab.name;
-          row.getCell(15).value = lab.unit;
-          row.getCell(16).value = Number(lab.ratePerMainUnit) || 0;
-          row.getCell(17).value = { formula: `P${r}*$E$${rStart}` };
-          row.getCell(18).value = Number(lab.unitPrice) || 0;
-          row.getCell(19).value = { formula: `P${r}*R${r}` };
-          row.getCell(20).value = { formula: `Q${r}*R${r}` };
-
-          styleCell(row.getCell(14), { align: 'right' });
-          styleCell(row.getCell(15), { align: 'center' });
-          styleCell(row.getCell(16), { fillArgb: 'FFE2EFDA', numFmt: '#,##0.00' });
-          styleCell(row.getCell(17), { fillArgb: 'FFDDEBF7', numFmt: '#,##0.00' });
-          styleCell(row.getCell(18), { numFmt: '#,##0.00' });
-          styleCell(row.getCell(19), { fillArgb: 'FFE2EFDA', numFmt: '#,##0.00' });
-          styleCell(row.getCell(20), { fillArgb: 'FFDDEBF7', numFmt: '#,##0.00' });
-        } else {
-          for (let c = 14; c <= 20; c++) {
-            styleCell(row.getCell(c), { fillArgb: 'FFD9D9D9' });
-          }
-        }
-
-        if (i > 0) {
-          for (let c = 21; c <= 31; c++) styleCell(row.getCell(c), { fillArgb: 'FFD9D9D9' });
-          styleCell(row.getCell(36), { fillArgb: 'FFD9D9D9' });
-          styleCell(row.getCell(37), { fillArgb: 'FFD9D9D9' });
-        }
+    deptGroups.forEach((group) => {
+      // Yellow highlighted Department Section Header Row
+      const deptHeaderRow = wsAnalysis.getRow(curRow);
+      deptHeaderRow.height = 24;
+      deptHeaderRow.getCell(2).value = 'القسم:';
+      deptHeaderRow.getCell(3).value = group.dept;
+      for (let col = 2; col <= 31; col++) {
+        styleCell(deptHeaderRow.getCell(col), {
+          fillArgb: 'FFFFF200',
+          fontColorArgb: 'FF0F172A',
+          bold: true,
+          align: col === 3 ? 'right' : 'center',
+          border: DARK_BORDER,
+        });
       }
+      curRow += 1;
 
-      // Main Item Summary Formulas on rStart
-      rowMain.getCell(21).value = { formula: `(SUM(L${rStart}:L${rEnd}))+(SUM(S${rStart}:S${rEnd}))` }; // U
-      rowMain.getCell(22).value = { formula: `U${rStart}*(1+'%'!$F$5)` }; // V
-      rowMain.getCell(23).value = { formula: `E${rStart}*V${rStart}` }; // W
-      rowMain.getCell(24).value = { formula: `'%'!$F$14` }; // X
-      rowMain.getCell(25).value = { formula: `'%'!$F$15` }; // Y
-      rowMain.getCell(26).value = { formula: `W${rStart}*Y${rStart}` }; // Z
-      rowMain.getCell(27).value = { formula: `V${rStart}*(1+X${rStart}+Y${rStart})` }; // AA
-      rowMain.getCell(28).value = { formula: `AC${rStart}/(1+'%'!$F$5)` }; // AB
-      rowMain.getCell(29).value = { formula: `(U${rStart}+V${rStart}*(X${rStart}+Y${rStart}))/(1-'%'!$F$8)` }; // AC
+      const deptStartRow = curRow;
 
-      if (item.isManualRate && Number.isFinite(parseFloat(item.manualRate))) {
-        rowMain.getCell(30).value = Number(item.manualRate);
-      } else if (roundingStep > 0) {
-        rowMain.getCell(30).value = { formula: `CEILING(AC${rStart},${roundingStep})` };
-      } else {
-        rowMain.getCell(30).value = { formula: `AC${rStart}` };
-      }
+      group.items.forEach((item) => {
+        const checkedMats = (item.materials || []).filter((m) => m.included);
+        const checkedLabs = (item.laborStages || []).filter((l) => l.included);
+        const blockHeight = Math.max(1, checkedMats.length, checkedLabs.length);
+        const rStart = curRow;
+        const rEnd = curRow + blockHeight - 1;
 
-      rowMain.getCell(31).value = { formula: `E${rStart}*AD${rStart}` }; // AE
-      rowMain.getCell(36).value = { formula: `AD${rStart}-AC${rStart}` }; // AJ
-      rowMain.getCell(37).value = { formula: `E${rStart}*AJ${rStart}` }; // AK
+        // Main item identity on rStart
+        const rowMain = wsAnalysis.getRow(rStart);
+        rowMain.getCell(2).value = item.code;
+        rowMain.getCell(3).value = item.description;
+        rowMain.getCell(4).value = item.unit;
+        rowMain.getCell(5).value = Number(item.quantity) || 0;
 
-      styleCell(rowMain.getCell(21), { fillArgb: 'FFFCE4D6', bold: true, numFmt: '#,##0.00' });
-      styleCell(rowMain.getCell(22), { fillArgb: 'FFFCE4D6', bold: true, numFmt: '#,##0.00' });
-      styleCell(rowMain.getCell(23), { fillArgb: 'FFFCE4D6', bold: true, numFmt: '#,##0.00' });
-      styleCell(rowMain.getCell(24), { numFmt: '0.0%' });
-      styleCell(rowMain.getCell(25), { numFmt: '0.0%' });
-      styleCell(rowMain.getCell(26), { numFmt: '#,##0.00' });
-      styleCell(rowMain.getCell(27), { numFmt: '#,##0.00' });
-      styleCell(rowMain.getCell(28), { fillArgb: 'FFFFF2CC', numFmt: '#,##0.00' });
-      styleCell(rowMain.getCell(29), { fillArgb: 'FFFFF2CC', bold: true, numFmt: '#,##0.00' });
-      styleCell(rowMain.getCell(30), { fillArgb: 'FFFFF2CC', bold: true, numFmt: '#,##0.00' });
-      styleCell(rowMain.getCell(31), { fillArgb: 'FFFFF2CC', bold: true, numFmt: '#,##0.00' });
-      styleCell(rowMain.getCell(36), { fillArgb: 'FFFFF2CC', numFmt: '#,##0.00' });
-      styleCell(rowMain.getCell(37), { fillArgb: 'FFFFF2CC', bold: true, numFmt: '#,##0.00' });
+        styleCell(rowMain.getCell(2), { bold: true });
+        styleCell(rowMain.getCell(3), { align: 'right', wrap: true });
+        styleCell(rowMain.getCell(4), { align: 'center' });
+        styleCell(rowMain.getCell(5), { bold: true, numFmt: '#,##0.00' });
 
-      // Advance by blockHeight + 2 blank separator rows
-      curRow += blockHeight + 2;
+        // Sub-rows for checked materials & labor stages
+        for (let i = 0; i < blockHeight; i++) {
+          const r = rStart + i;
+          const row = wsAnalysis.getRow(r);
+          const mat = checkedMats[i];
+          const lab = checkedLabs[i];
+
+          if (i > 0) {
+            for (let c = 2; c <= 5; c++) {
+              styleCell(row.getCell(c), { fillArgb: 'FFD9D9D9' });
+            }
+          }
+
+          if (mat) {
+            const wasteDec = (Number(mat.wastePct) || 0) / 100;
+            row.getCell(6).value = mat.name;
+            row.getCell(7).value = mat.unit;
+            row.getCell(8).value = Number(mat.consumptionRate) || 0;
+            row.getCell(9).value = { formula: `H${r}*${wasteDec}` };
+            row.getCell(10).value = { formula: `(H${r}+I${r})*$E$${rStart}` };
+            row.getCell(11).value = Number(mat.unitPrice) || 0;
+            row.getCell(12).value = { formula: `(H${r}+I${r})*K${r}` };
+            row.getCell(13).value = { formula: `J${r}*K${r}` };
+
+            styleCell(row.getCell(6), { align: 'right' });
+            styleCell(row.getCell(7), { align: 'center' });
+            styleCell(row.getCell(8), { fillArgb: 'FFE2EFDA', numFmt: '#,##0.00' });
+            styleCell(row.getCell(9), { fillArgb: 'FFE2EFDA', numFmt: '#,##0.00' });
+            styleCell(row.getCell(10), { fillArgb: 'FFDDEBF7', numFmt: '#,##0.00' });
+            styleCell(row.getCell(11), { numFmt: '#,##0.00' });
+            styleCell(row.getCell(12), { fillArgb: 'FFE2EFDA', numFmt: '#,##0.00' });
+            styleCell(row.getCell(13), { fillArgb: 'FFDDEBF7', numFmt: '#,##0.00' });
+          } else {
+            for (let c = 6; c <= 13; c++) {
+              styleCell(row.getCell(c), { fillArgb: 'FFD9D9D9' });
+            }
+          }
+
+          if (lab) {
+            row.getCell(14).value = lab.name;
+            row.getCell(15).value = lab.unit;
+            row.getCell(16).value = Number(lab.ratePerMainUnit) || 0;
+            row.getCell(17).value = { formula: `P${r}*$E$${rStart}` };
+            row.getCell(18).value = Number(lab.unitPrice) || 0;
+            row.getCell(19).value = { formula: `P${r}*R${r}` };
+            row.getCell(20).value = { formula: `Q${r}*R${r}` };
+
+            styleCell(row.getCell(14), { align: 'right' });
+            styleCell(row.getCell(15), { align: 'center' });
+            styleCell(row.getCell(16), { fillArgb: 'FFE2EFDA', numFmt: '#,##0.00' });
+            styleCell(row.getCell(17), { fillArgb: 'FFDDEBF7', numFmt: '#,##0.00' });
+            styleCell(row.getCell(18), { numFmt: '#,##0.00' });
+            styleCell(row.getCell(19), { fillArgb: 'FFE2EFDA', numFmt: '#,##0.00' });
+            styleCell(row.getCell(20), { fillArgb: 'FFDDEBF7', numFmt: '#,##0.00' });
+          } else {
+            for (let c = 14; c <= 20; c++) {
+              styleCell(row.getCell(c), { fillArgb: 'FFD9D9D9' });
+            }
+          }
+
+          if (i > 0) {
+            for (let c = 21; c <= 31; c++) styleCell(row.getCell(c), { fillArgb: 'FFD9D9D9' });
+            styleCell(row.getCell(36), { fillArgb: 'FFD9D9D9' });
+            styleCell(row.getCell(37), { fillArgb: 'FFD9D9D9' });
+          }
+        }
+
+        // Main Item Summary Formulas on rStart
+        rowMain.getCell(21).value = { formula: `(SUM(L${rStart}:L${rEnd}))+(SUM(S${rStart}:S${rEnd}))` }; // U
+        rowMain.getCell(22).value = { formula: `U${rStart}*(1+'%'!$F$5)` }; // V
+        rowMain.getCell(23).value = { formula: `E${rStart}*V${rStart}` }; // W
+        rowMain.getCell(24).value = { formula: `'%'!$F$14` }; // X
+        rowMain.getCell(25).value = { formula: `'%'!$F$15` }; // Y
+        rowMain.getCell(26).value = { formula: `W${rStart}*Y${rStart}` }; // Z
+        rowMain.getCell(27).value = { formula: `V${rStart}*(1+X${rStart}+Y${rStart})` }; // AA
+        rowMain.getCell(28).value = { formula: `AC${rStart}/(1+'%'!$F$5)` }; // AB
+        rowMain.getCell(29).value = { formula: `(U${rStart}+V${rStart}*(X${rStart}+Y${rStart}))/(1-'%'!$F$8)` }; // AC
+
+        if (item.isManualRate && Number.isFinite(parseFloat(item.manualRate))) {
+          rowMain.getCell(30).value = Number(item.manualRate);
+        } else if (roundingStep > 0) {
+          rowMain.getCell(30).value = { formula: `CEILING(AC${rStart},${roundingStep})` };
+        } else {
+          rowMain.getCell(30).value = { formula: `AC${rStart}` };
+        }
+
+        rowMain.getCell(31).value = { formula: `E${rStart}*AD${rStart}` }; // AE
+        rowMain.getCell(36).value = { formula: `AD${rStart}-AC${rStart}` }; // AJ
+        rowMain.getCell(37).value = { formula: `E${rStart}*AJ${rStart}` }; // AK
+
+        styleCell(rowMain.getCell(21), { fillArgb: 'FFFCE4D6', bold: true, numFmt: '#,##0.00' });
+        styleCell(rowMain.getCell(22), { fillArgb: 'FFFCE4D6', bold: true, numFmt: '#,##0.00' });
+        styleCell(rowMain.getCell(23), { fillArgb: 'FFFCE4D6', bold: true, numFmt: '#,##0.00' });
+        styleCell(rowMain.getCell(24), { numFmt: '0.0%' });
+        styleCell(rowMain.getCell(25), { numFmt: '0.0%' });
+        styleCell(rowMain.getCell(26), { numFmt: '#,##0.00' });
+        styleCell(rowMain.getCell(27), { numFmt: '#,##0.00' });
+        styleCell(rowMain.getCell(28), { fillArgb: 'FFFFF2CC', numFmt: '#,##0.00' });
+        styleCell(rowMain.getCell(29), { fillArgb: 'FFFFF2CC', bold: true, numFmt: '#,##0.00' });
+        styleCell(rowMain.getCell(30), { fillArgb: 'FFFFF2CC', bold: true, numFmt: '#,##0.00' });
+        styleCell(rowMain.getCell(31), { fillArgb: 'FFFFF2CC', bold: true, numFmt: '#,##0.00' });
+        styleCell(rowMain.getCell(36), { fillArgb: 'FFFFF2CC', numFmt: '#,##0.00' });
+        styleCell(rowMain.getCell(37), { fillArgb: 'FFFFF2CC', bold: true, numFmt: '#,##0.00' });
+
+        // Advance by blockHeight + 2 blank separator rows
+        curRow += blockHeight + 2;
+      });
+
+      const deptEndRow = curRow - 3;
+      deptRanges.push({ dept: group.dept, count: group.items.length, start: deptStartRow, end: deptEndRow });
     });
 
     // =========================================================
@@ -351,6 +394,49 @@ window.MEPExcelExport = (() => {
       styleCell(bCell, { fillArgb: sr.fill, bold: true, align: 'right', border: DARK_BORDER });
       styleCell(kCell, { fillArgb: sr.fill, bold: true, align: 'center', numFmt: sr.fmt, border: DARK_BORDER });
     });
+
+    // Department Breakdown Table in Summary
+    if (deptRanges.length > 0) {
+      let dRow = 14;
+      wsSum.getCell(`B${dRow}`).value = 'ملخص إجماليات الأقسام';
+      wsSum.getCell(`I${dRow}`).value = 'عدد البنود';
+      wsSum.getCell(`J${dRow}`).value = 'النسبة %';
+      wsSum.getCell(`K${dRow}`).value = 'إجمالي القسم (ج.م)';
+      ['B', 'I', 'J', 'K'].forEach((col) => {
+        styleCell(wsSum.getCell(`${col}${dRow}`), {
+          fillArgb: 'FF1E3A8A',
+          fontColorArgb: 'FFFFFFFF',
+          bold: true,
+          align: col === 'B' ? 'right' : 'center',
+          border: DARK_BORDER,
+        });
+      });
+
+      dRow += 1;
+      const firstDeptRow = dRow;
+      deptRanges.forEach((dr) => {
+        wsSum.getCell(`B${dRow}`).value = dr.dept;
+        wsSum.getCell(`I${dRow}`).value = dr.count;
+        wsSum.getCell(`J${dRow}`).value = { formula: `IF($K$5=0,0,K${dRow}/$K$5)` };
+        wsSum.getCell(`K${dRow}`).value = { formula: `SUM(Analysis!AE${dr.start}:AE${dr.end})` };
+
+        styleCell(wsSum.getCell(`B${dRow}`), { align: 'right', bold: true, border: THIN_BORDER });
+        styleCell(wsSum.getCell(`I${dRow}`), { align: 'center', border: THIN_BORDER });
+        styleCell(wsSum.getCell(`J${dRow}`), { align: 'center', numFmt: '0.0%', border: THIN_BORDER });
+        styleCell(wsSum.getCell(`K${dRow}`), { align: 'center', bold: true, numFmt: '#,##0.00', border: THIN_BORDER });
+        dRow += 1;
+      });
+      const lastDeptRow = dRow - 1;
+
+      wsSum.getCell(`B${dRow}`).value = 'الإجمالي الكلي للأقسام';
+      wsSum.getCell(`I${dRow}`).value = { formula: `SUM(I${firstDeptRow}:I${lastDeptRow})` };
+      wsSum.getCell(`J${dRow}`).value = { formula: `SUM(J${firstDeptRow}:J${lastDeptRow})` };
+      wsSum.getCell(`K${dRow}`).value = { formula: `SUM(K${firstDeptRow}:K${lastDeptRow})` };
+      styleCell(wsSum.getCell(`B${dRow}`), { fillArgb: 'FFE2EFDA', align: 'right', bold: true, border: DARK_BORDER });
+      styleCell(wsSum.getCell(`I${dRow}`), { fillArgb: 'FFE2EFDA', align: 'center', bold: true, border: DARK_BORDER });
+      styleCell(wsSum.getCell(`J${dRow}`), { fillArgb: 'FFE2EFDA', align: 'center', bold: true, numFmt: '0.0%', border: DARK_BORDER });
+      styleCell(wsSum.getCell(`K${dRow}`), { fillArgb: 'FFE2EFDA', align: 'center', bold: true, numFmt: '#,##0.00', border: DARK_BORDER });
+    }
 
     // Generate & download .xlsx
     const buffer = await wb.xlsx.writeBuffer();
