@@ -7,9 +7,6 @@ window.MEPCalculator = (() => {
     return Number.isFinite(n) && n >= 0 ? n : 0;
   };
 
-  /**
-   * Calculate cost breakdown for a single material row
-   */
   function calcMaterialRow(mat) {
     const rate = num(mat.consumptionRate);
     const price = num(mat.unitPrice);
@@ -17,22 +14,19 @@ window.MEPCalculator = (() => {
     const netCost = rate * price;
     const wasteCost = netCost * (wastePct / 100);
     const grossCost = netCost + wasteCost;
-    return {
-      netCost,
-      wasteCost,
-      grossCost,
-    };
+    return { netCost, wasteCost, grossCost };
   }
 
-  /**
-   * Calculate cost for a single labor stage row
-   */
   function calcLaborRow(labor) {
     const rate = num(labor.ratePerMainUnit);
     const price = num(labor.unitPrice);
-    return {
-      stageCost: rate * price,
-    };
+    return { stageCost: rate * price };
+  }
+
+  function roundUpStep(value, step) {
+    const s = Number(step) || 0;
+    if (s <= 0) return value;
+    return Math.ceil(value / s) * s;
   }
 
   /**
@@ -44,6 +38,7 @@ window.MEPCalculator = (() => {
     const insurancePct = num(percentages.insuranceTaxes);
     const overheadsPct = num(percentages.overheads);
     const profitPct = num(percentages.profit);
+    const roundingStep = Number(percentages.roundingStep ?? 5);
 
     let netMaterialCost = 0;
     let grossMaterialCost = 0;
@@ -72,17 +67,29 @@ window.MEPCalculator = (() => {
     });
 
     const directUnitCost = grossMaterialCost + totalLaborCost;
+    const targetInclVatUnit = directUnitCost * (1 + vatPct / 100);
+    const targetInclVatTotal = targetInclVatUnit * qty;
 
-    // Egyptian Contracting Indirects & Profit Breakdown
-    const overheadsAmount = directUnitCost * (overheadsPct / 100);
-    const insuranceTaxesAmount = directUnitCost * (insurancePct / 100);
-    const subtotalWithIndirects = directUnitCost + overheadsAmount + insuranceTaxesAmount;
-    const profitAmount = subtotalWithIndirects * (profitPct / 100);
-    const unitRateExclVat = subtotalWithIndirects + profitAmount;
-    const vatAmount = unitRateExclVat * (vatPct / 100);
-    const finalUnitRate = unitRateExclVat + vatAmount;
+    const overheadsAmount = targetInclVatUnit * (overheadsPct / 100);
+    const profitAmount = targetInclVatUnit * (profitPct / 100);
+    const unitWithProfitAndOverheads = targetInclVatUnit * (1 + (overheadsPct + profitPct) / 100);
+
+    // Egyptian Analytical Rate Formula matching the Excel template:
+    // AC = (U + V * (X + Y)) / (1 - (VAT + Insurance))
+    const taxInsTotalDec = (vatPct + insurancePct) / 100;
+    const denom = taxInsTotalDec < 0.99 ? 1 - taxInsTotalDec : 0.01;
+    const analyticalRate = (directUnitCost + targetInclVatUnit * ((overheadsPct + profitPct) / 100)) / denom;
+    const analyticalRateExclVat = analyticalRate / (1 + vatPct / 100);
+
+    const autoRoundedRate = roundUpStep(analyticalRate, roundingStep);
+    const isManual = Boolean(item.isManualRate) && Number.isFinite(parseFloat(item.manualRate));
+    const finalUnitRate = isManual ? num(item.manualRate) : autoRoundedRate;
+
+    const unitReserve = finalUnitRate - analyticalRate;
+    const totalItemReserve = unitReserve * qty;
     const totalItemPrice = finalUnitRate * qty;
-    const totalExclVatPrice = unitRateExclVat * qty;
+    const totalExclVatPrice = (finalUnitRate / (1 + vatPct / 100)) * qty;
+    const vatAmount = finalUnitRate - finalUnitRate / (1 + vatPct / 100);
 
     return {
       quantity: qty,
@@ -93,40 +100,49 @@ window.MEPCalculator = (() => {
       grossMaterialCost,
       totalLaborCost,
       directUnitCost,
+      targetInclVatUnit,
+      targetInclVatTotal,
       overheadsAmount,
-      insuranceTaxesAmount,
-      subtotalWithIndirects,
       profitAmount,
-      unitRateExclVat,
-      vatAmount,
+      unitWithProfitAndOverheads,
+      analyticalRateExclVat,
+      analyticalRate,
+      autoRoundedRate,
+      isManual,
       finalUnitRate,
+      unitReserve,
+      totalItemReserve,
+      vatAmount,
       totalExclVatPrice,
       totalItemPrice,
     };
   }
 
-  /**
-   * Calculate overall project totals across all Main BOQ Items
-   */
   function calcProjectTotals(items, percentages) {
     let totalDirect = 0;
+    let totalTargetInclVat = 0;
     let totalExclVat = 0;
     let totalVat = 0;
+    let totalReserve = 0;
     let grandTotal = 0;
 
     (items || []).forEach((item) => {
       const c = calcItem(item, percentages);
       totalDirect += c.directUnitCost * c.quantity;
+      totalTargetInclVat += c.targetInclVatTotal;
       totalExclVat += c.totalExclVatPrice;
       totalVat += c.vatAmount * c.quantity;
+      totalReserve += c.totalItemReserve;
       grandTotal += c.totalItemPrice;
     });
 
     return {
       itemCount: (items || []).length,
       totalDirect,
+      totalTargetInclVat,
       totalExclVat,
       totalVat,
+      totalReserve,
       grandTotal,
     };
   }

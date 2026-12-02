@@ -1,14 +1,16 @@
 /**
  * Master Database & LocalStorage Persistence + JSON Backup
+ * Clean/empty default state for public privacy; relies on LocalStorage & JSON Import/Export
  */
 window.MEPStore = (() => {
-  const STORAGE_KEY = 'mep_boq_master_db_v2';
+  const STORAGE_KEY = 'mep_boq_master_db_v3';
 
   const DEFAULT_PERCENTAGES = {
     vat: 14.0,
     insuranceTaxes: 6.6,
     overheads: 3.4,
     profit: 10.0,
+    roundingStep: 5,
   };
 
   function uid(prefix = 'id') {
@@ -16,11 +18,8 @@ window.MEPStore = (() => {
   }
 
   function getSampleData() {
-    if (window.MEP_DEFAULT_DB && Array.isArray(window.MEP_DEFAULT_DB.items)) {
-      return JSON.parse(JSON.stringify(window.MEP_DEFAULT_DB));
-    }
     return {
-      version: 2,
+      version: 3,
       percentages: { ...DEFAULT_PERCENTAGES },
       items: [],
     };
@@ -39,7 +38,7 @@ window.MEPStore = (() => {
         return getSampleData();
       }
       return {
-        version: 1,
+        version: 3,
         percentages: { ...DEFAULT_PERCENTAGES, ...(parsed.percentages || {}) },
         items: parsed.items,
       };
@@ -67,7 +66,7 @@ window.MEPStore = (() => {
     const payload = {
       exportedAt: new Date().toISOString(),
       app: 'MEP-BOQ-Arabic',
-      version: 1,
+      version: 3,
       percentages: db.percentages,
       items: db.items,
     };
@@ -93,6 +92,8 @@ window.MEPStore = (() => {
       description: String(item.description || ''),
       unit: String(item.unit || ''),
       quantity: Number(item.quantity) || 0,
+      isManualRate: Boolean(item.isManualRate),
+      manualRate: item.manualRate !== undefined && item.manualRate !== null ? Number(item.manualRate) : null,
       materials: Array.isArray(item.materials)
         ? item.materials.map((m) => ({
             id: m.id || uid('mat'),
@@ -117,7 +118,7 @@ window.MEPStore = (() => {
     }));
 
     return {
-      version: 1,
+      version: 3,
       percentages: {
         ...DEFAULT_PERCENTAGES,
         ...(data.percentages || {}),

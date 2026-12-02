@@ -1,239 +1,371 @@
 /**
- * SheetJS (.xlsx) Exact Template Export with Live Excel Formulas
- * Matches the user's Egyptian MEP Contracting Analysis Sheet layout 1:1
+ * ExcelJS Styled RTL 3-Sheet Export with Live Formulas:
+ * Sheet 1: '%' (نسب المشروع)
+ * Sheet 2: 'Analysis' (تحليل الأسعار)
+ * Sheet 3: 'Summary' (ملخص إجماليات مشروع)
  */
 window.MEPExcelExport = (() => {
-  function setCell(ws, r, c, val, fmt = null) {
-    const addr = XLSX.utils.encode_cell({ r, c });
-    if (typeof val === 'string' && val.startsWith('=')) {
-      ws[addr] = { t: 'n', f: val.slice(1) };
-    } else if (typeof val === 'number') {
-      ws[addr] = { t: 'n', v: val };
-    } else {
-      ws[addr] = { t: 's', v: String(val ?? '') };
+  const THIN_BORDER = {
+    top: { style: 'thin', color: { argb: 'FFBFBFBF' } },
+    left: { style: 'thin', color: { argb: 'FFBFBFBF' } },
+    bottom: { style: 'thin', color: { argb: 'FFBFBFBF' } },
+    right: { style: 'thin', color: { argb: 'FFBFBFBF' } },
+  };
+
+  const DARK_BORDER = {
+    top: { style: 'thin', color: { argb: 'FF475569' } },
+    left: { style: 'thin', color: { argb: 'FF475569' } },
+    bottom: { style: 'thin', color: { argb: 'FF475569' } },
+    right: { style: 'thin', color: { argb: 'FF475569' } },
+  };
+
+  function styleCell(cell, { fillArgb, fontColorArgb = 'FF0F172A', bold = false, align = 'center', wrap = false, numFmt = null, border = THIN_BORDER } = {}) {
+    if (fillArgb) {
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fillArgb } };
     }
-    if (fmt) ws[addr].z = fmt;
+    cell.font = { name: 'Cairo', size: 11, bold, color: { argb: fontColorArgb } };
+    cell.alignment = { horizontal: align, vertical: 'middle', wrapText: wrap };
+    if (border) cell.border = border;
+    if (numFmt) cell.numFmt = numFmt;
   }
 
-  function exportBOQ(db) {
-    if (typeof XLSX === 'undefined') {
-      throw new Error('مكتبة SheetJS (XLSX) غير محملة. تأكد من الاتصال بالإنترنت.');
+  async function exportBOQ(db) {
+    if (typeof ExcelJS === 'undefined') {
+      throw new Error('مكتبة ExcelJS غير محملة. تأكد من الاتصال بالإنترنت.');
     }
 
-    const wb = XLSX.utils.book_new();
-    const ws = {};
-    const { items, percentages } = db;
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'MEP BOQ & Cost Analysis';
+    wb.created = new Date();
 
+    const { items, percentages } = db;
     const vatDec = (Number(percentages.vat) || 0) / 100;
     const insDec = (Number(percentages.insuranceTaxes) || 0) / 100;
     const ovhDec = (Number(percentages.overheads) || 0) / 100;
     const prfDec = (Number(percentages.profit) || 0) / 100;
+    const roundingStep = Number(percentages.roundingStep ?? 5);
 
-    // ---------------------------------------------------------
-    // 1. Top Percentages Block (Rows 4..22, 0-indexed: 3..21)
-    // ---------------------------------------------------------
-    setCell(ws, 3, 1, 'لا يتم التعديل على تلك النسب');
-    setCell(ws, 3, 2, 'تفصيلي');
-
-    setCell(ws, 4, 1, 'نسبة الضريبة المضافة');
-    setCell(ws, 4, 5, vatDec, '0.0%'); // F5
-
-    setCell(ws, 5, 1, 'نسبة تأمينات + أرباح تجارية + دمغات');
-    setCell(ws, 5, 2, 0.036, '0.0%');
-    setCell(ws, 5, 3, 0.02, '0.0%');
-    setCell(ws, 5, 4, 0.01, '0.0%');
-    setCell(ws, 5, 5, insDec, '0.0%'); // F6
-
-    setCell(ws, 7, 1, 'إجمالي نسب الضرائب و التامينات و خلافه');
-    setCell(ws, 7, 5, '=F5+F6', '0.0%'); // F8
-
-    setCell(ws, 14, 1, 'نسبة التجهيزات و المصاريف و المحملات');
-    setCell(ws, 14, 5, ovhDec, '0.0%'); // F15
-
-    setCell(ws, 15, 1, 'نسبة الربح');
-    setCell(ws, 15, 5, prfDec, '0.0%'); // F16
-
-    setCell(ws, 18, 1, 'إجمالي نسب المشروع');
-    setCell(ws, 18, 5, '=F8+F15+F16', '0.0%'); // F19
-
-    // ---------------------------------------------------------
-    // 2. Sheet Title & Main Table Header (Rows 24 & 26, 0-indexed: 23 & 25)
-    // ---------------------------------------------------------
-    setCell(ws, 23, 1, 'تحليل أسعار بنود مشروع');
-    setCell(ws, 23, 29, 'التاريخ :');
-    setCell(ws, 23, 30, new Date().toISOString().slice(0, 10));
-
-    const headers = [
-      '', // A (0)
-      '#', // B (1)
-      'البند', // C (2)
-      'وحدة', // D (3)
-      'كمية', // E (4)
-      'توصيف خامات', // F (5)
-      'وحدة خامة', // G (6)
-      'كمية خامة لوحدة البند', // H (7)
-      'هالك خامة في وحدة البند', // I (8)
-      'إجمالي كمية خامة لإجمالي كمية البند', // J (9)
-      'سعر وحدة الخامة', // K (10)
-      'تكلفة الخامة لوحدة البند', // L (11)
-      'إجمالي تكلفة الخامة لإجمالي كمية البند', // M (12)
-      'توصيف المصنعية', // N (13)
-      'وحدة مصنعية', // O (14)
-      'كمية مصنعية لوحدة البند', // P (15)
-      'إجمالي كمية المصنعية لإجمالي كمية البند', // Q (16)
-      'سعر وحدة المصنعية', // R (17)
-      'تكلفة مصنعية لوحدة البند', // S (18)
-      'إجمالي تكلفة المصنعية لإجمالي كمية البند', // T (19)
-      'تكلفة وحدة البند المستهدفة', // U (20)
-      'تكلفة الوحدة المستهدفة شامل الضريبة 14%', // V (21)
-      'إجمالي التكلفة المستهدفة شامل الضريبة', // W (22)
-      'نسبة التجهيزات و المصاريف المحملات', // X (23)
-      'نسبة الأرباح', // Y (24)
-      'إجمالي الربح', // Z (25)
-      'تكلفة وحدة شامل ضريبة و أرباح و محملات', // AA (26)
-      'فئة تحليلية في حال ضريبة منفصلة', // AB (27)
-      'فئة البند التحليلية', // AC (28)
-      'فئة البند النهائية', // AD (29)
-      'إجمالي قيمة البند النهائية', // AE (30)
-      '', '', '', '', // AF..AI (31..34)
-      'قيمة إحتياطي لوحدة البند', // AJ (35) -> wait: CSV had 4 empty cols after AE, so col 34/35
+    // =========================================================
+    // SHEET 1: '%' (نسب المشروع)
+    // =========================================================
+    const wsPct = wb.addWorksheet('%', { views: [{ rightToLeft: true }] });
+    wsPct.columns = [
+      { width: 4 },  // A
+      { width: 42 }, // B
+      { width: 12 }, // C
+      { width: 12 }, // D
+      { width: 12 }, // E
+      { width: 16 }, // F
     ];
 
-    // Write headers A..AE (0..30)
-    for (let c = 1; c <= 30; c++) {
-      setCell(ws, 25, c, headers[c]);
+    wsPct.getCell('B4').value = 'لا يتم التعديل على تلك النسب';
+    for (let col = 2; col <= 6; col++) {
+      styleCell(wsPct.getRow(4).getCell(col), { fillArgb: 'FFFF0000', fontColorArgb: 'FFFFFFFF', bold: true, align: 'right', border: DARK_BORDER });
     }
-    setCell(ws, 25, 35, 'قيمة إحتياطي لوحدة البند'); // AJ
-    setCell(ws, 25, 36, 'قيمة إحتياطي للإجمالي كمية البند'); // AK
 
-    // ---------------------------------------------------------
-    // 3. Items Blocks (starting at 0-indexed row 27, Excel row 28)
-    // ---------------------------------------------------------
-    let curRow = 27;
-    const itemSummaryRows = [];
+    wsPct.getCell('B5').value = 'نسبة الضريبة المضافة (VAT)';
+    wsPct.getCell('F5').value = vatDec;
+    styleCell(wsPct.getCell('B5'), { bold: true, align: 'right' });
+    styleCell(wsPct.getCell('F5'), { bold: true, numFmt: '0.0%' });
 
+    wsPct.getCell('B6').value = 'نسبة تأمينات + أرباح تجارية + دمغات';
+    const isDefaultIns = Math.abs(insDec - 0.066) < 1e-6;
+    wsPct.getCell('C6').value = isDefaultIns ? 0.036 : insDec;
+    wsPct.getCell('D6').value = isDefaultIns ? 0.02 : 0;
+    wsPct.getCell('E6').value = isDefaultIns ? 0.01 : 0;
+    wsPct.getCell('F6').value = { formula: 'C6+D6+E6' };
+    styleCell(wsPct.getCell('B6'), { bold: true, align: 'right' });
+    ['C6', 'D6', 'E6', 'F6'].forEach((ref) => styleCell(wsPct.getCell(ref), { bold: ref === 'F6', numFmt: '0.0%' }));
+
+    wsPct.getCell('B8').value = 'إجمالي نسب الضرائب و التأمينات و خلافه';
+    wsPct.getCell('F8').value = { formula: 'SUM(F5:F6)' };
+    styleCell(wsPct.getCell('B8'), { fillArgb: 'FFFCE4D6', bold: true, align: 'right', border: DARK_BORDER });
+    styleCell(wsPct.getCell('F8'), { fillArgb: 'FFFCE4D6', bold: true, numFmt: '0.0%', border: DARK_BORDER });
+
+    wsPct.getCell('B13').value = 'نسب المشروع (المصاريف والأرباح)';
+    for (let col = 2; col <= 6; col++) {
+      styleCell(wsPct.getRow(13).getCell(col), { fillArgb: 'FFFF0000', fontColorArgb: 'FFFFFFFF', bold: true, align: 'right', border: DARK_BORDER });
+    }
+
+    wsPct.getCell('B14').value = 'نسبة التجهيزات و المصاريف و المحملات';
+    wsPct.getCell('F14').value = ovhDec;
+    styleCell(wsPct.getCell('B14'), { bold: true, align: 'right' });
+    styleCell(wsPct.getCell('F14'), { bold: true, numFmt: '0.0%' });
+
+    wsPct.getCell('B15').value = 'نسبة الربح';
+    wsPct.getCell('F15').value = prfDec;
+    styleCell(wsPct.getCell('B15'), { bold: true, align: 'right' });
+    styleCell(wsPct.getCell('F15'), { bold: true, numFmt: '0.0%' });
+
+    wsPct.getCell('B21').value = 'إجمالي نسب المشروع';
+    wsPct.getCell('F21').value = { formula: 'F8+F14+F15' };
+    styleCell(wsPct.getCell('B21'), { fillArgb: 'FFE2EFDA', bold: true, align: 'right', border: DARK_BORDER });
+    styleCell(wsPct.getCell('F21'), { fillArgb: 'FFE2EFDA', bold: true, numFmt: '0.0%', border: DARK_BORDER });
+
+    // =========================================================
+    // SHEET 2: 'Analysis' (تحليل الأسعار)
+    // =========================================================
+    const wsAnalysis = wb.addWorksheet('Analysis', { views: [{ rightToLeft: true }] });
+    wsAnalysis.columns = [
+      { width: 3 },  // A (1)
+      { width: 10 }, // B (2) #
+      { width: 42 }, // C (3) البند
+      { width: 10 }, // D (4) وحدة
+      { width: 11 }, // E (5) كمية
+      { width: 24 }, // F (6) توصيف خامات
+      { width: 10 }, // G (7) وحدة خامة
+      { width: 14 }, // H (8) كمية خامة لوحدة البند
+      { width: 14 }, // I (9) هالك خامة
+      { width: 16 }, // J (10) إجمالي كمية خامة
+      { width: 13 }, // K (11) سعر وحدة الخامة
+      { width: 15 }, // L (12) تكلفة الخامة لوحدة البند
+      { width: 17 }, // M (13) إجمالي تكلفة الخامة
+      { width: 22 }, // N (14) توصيف المصنعية
+      { width: 10 }, // O (15) وحدة مصنعية
+      { width: 14 }, // P (16) كمية مصنعية لوحدة البند
+      { width: 16 }, // Q (17) إجمالي كمية المصنعية
+      { width: 13 }, // R (18) سعر وحدة المصنعية
+      { width: 15 }, // S (19) تكلفة مصنعية لوحدة البند
+      { width: 17 }, // T (20) إجمالي تكلفة المصنعية
+      { width: 16 }, // U (21) تكلفة وحدة البند المستهدفة
+      { width: 18 }, // V (22) تكلفة الوحدة المستهدفة شامل الضريبة
+      { width: 18 }, // W (23) إجمالي التكلفة المستهدفة شامل الضريبة
+      { width: 14 }, // X (24) نسبة التجهيزات والمحملات
+      { width: 12 }, // Y (25) نسبة الأرباح
+      { width: 16 }, // Z (26) إجمالي الربح
+      { width: 18 }, // AA (27) تكلفة وحدة شامل ضريبة وأرباح ومحملات
+      { width: 18 }, // AB (28) فئة تحليلية في حال ضريبة منفصلة
+      { width: 18 }, // AC (29) فئة البند التحليلية
+      { width: 16 }, // AD (30) فئة البند النهائية
+      { width: 18 }, // AE (31) إجمالي قيمة البند النهائية
+      { width: 3 }, { width: 3 }, { width: 3 }, { width: 3 }, // AF..AI (32..35)
+      { width: 16 }, // AJ (36) قيمة إحتياطي لوحدة البند
+      { width: 18 }, // AK (37) قيمة إحتياطي للإجمالي كمية البند
+    ];
+
+    const analysisHeaders = [
+      { col: 2, text: '#', fill: 'FFFFFFFF' },
+      { col: 3, text: 'البند', fill: 'FFFFFFFF' },
+      { col: 4, text: 'وحدة', fill: 'FFFFFFFF' },
+      { col: 5, text: 'كمية', fill: 'FFFFFFFF' },
+      { col: 6, text: 'توصيف خامات', fill: 'FFFFFFFF' },
+      { col: 7, text: 'وحدة خامة', fill: 'FFFFFFFF' },
+      { col: 8, text: 'كمية خامة لوحدة البند', fill: 'FFE2EFDA' },
+      { col: 9, text: 'هالك خامة في وحدة البند', fill: 'FFE2EFDA' },
+      { col: 10, text: 'إجمالي كمية خامة لإجمالي كمية البند', fill: 'FFDDEBF7' },
+      { col: 11, text: 'سعر وحدة الخامة', fill: 'FFFFFFFF' },
+      { col: 12, text: 'تكلفة الخامة لوحدة البند', fill: 'FFE2EFDA' },
+      { col: 13, text: 'إجمالي تكلفة الخامة لإجمالي كمية البند', fill: 'FFDDEBF7' },
+      { col: 14, text: 'توصيف المصنعية', fill: 'FFFFFFFF' },
+      { col: 15, text: 'وحدة مصنعية', fill: 'FFFFFFFF' },
+      { col: 16, text: 'كمية مصنعية لوحدة البند', fill: 'FFE2EFDA' },
+      { col: 17, text: 'إجمالي كمية المصنعية لإجمالي كمية البند', fill: 'FFDDEBF7' },
+      { col: 18, text: 'سعر وحدة المصنعية', fill: 'FFFFFFFF' },
+      { col: 19, text: 'تكلفة مصنعية لوحدة البند', fill: 'FFE2EFDA' },
+      { col: 20, text: 'إجمالي تكلفة المصنعية لإجمالي كمية البند', fill: 'FFDDEBF7' },
+      { col: 21, text: 'تكلفة وحدة البند المستهدفة', fill: 'FFFCE4D6' },
+      { col: 22, text: 'تكلفة الوحدة المستهدفة شامل الضريبة', fill: 'FFFCE4D6' },
+      { col: 23, text: 'إجمالي التكلفة المستهدفة شامل الضريبة', fill: 'FFFCE4D6' },
+      { col: 24, text: 'نسبة التجهيزات والمحملات', fill: 'FFFF0000', font: 'FFFFFFFF' },
+      { col: 25, text: 'نسبة الأرباح', fill: 'FFFF0000', font: 'FFFFFFFF' },
+      { col: 26, text: 'إجمالي الربح', fill: 'FFFF0000', font: 'FFFFFFFF' },
+      { col: 27, text: 'تكلفة وحدة شامل ضريبة وأرباح ومحملات', fill: 'FFFF0000', font: 'FFFFFFFF' },
+      { col: 28, text: 'فئة تحليلية في حال ضريبة منفصلة', fill: 'FFFFF2CC' },
+      { col: 29, text: 'فئة البند التحليلية', fill: 'FFFFF2CC' },
+      { col: 30, text: 'فئة البند النهائية', fill: 'FFFFF2CC' },
+      { col: 31, text: 'إجمالي قيمة البند النهائية', fill: 'FFFFF2CC' },
+      { col: 36, text: 'قيمة إحتياطي لوحدة البند', fill: 'FFFFF2CC' },
+      { col: 37, text: 'قيمة إحتياطي للإجمالي كمية البند', fill: 'FFFFF2CC' },
+    ];
+
+    const headerRow = wsAnalysis.getRow(4);
+    headerRow.height = 38;
+    analysisHeaders.forEach((h) => {
+      const cell = headerRow.getCell(h.col);
+      cell.value = h.text;
+      styleCell(cell, {
+        fillArgb: h.fill,
+        fontColorArgb: h.font || 'FF0F172A',
+        bold: true,
+        align: 'center',
+        wrap: true,
+        border: DARK_BORDER,
+      });
+    });
+
+    let curRow = 5;
     items.forEach((item) => {
-      const mats = item.materials || [];
-      const labs = item.laborStages || [];
-      const blockHeight = Math.max(10, mats.length, labs.length);
+      const checkedMats = (item.materials || []).filter((m) => m.included);
+      const checkedLabs = (item.laborStages || []).filter((l) => l.included);
+      const blockHeight = Math.max(1, checkedMats.length, checkedLabs.length);
       const rStart = curRow;
       const rEnd = curRow + blockHeight - 1;
-      const exStart = rStart + 1; // 1-based Excel row
-      const exEnd = rEnd + 1;
 
-      itemSummaryRows.push(exStart);
+      // Main item identity on rStart
+      const rowMain = wsAnalysis.getRow(rStart);
+      rowMain.getCell(2).value = item.code;
+      rowMain.getCell(3).value = item.description;
+      rowMain.getCell(4).value = item.unit;
+      rowMain.getCell(5).value = Number(item.quantity) || 0;
 
-      // Main item identity on first row of block
-      setCell(ws, rStart, 1, item.code); // B
-      setCell(ws, rStart, 2, item.description); // C
-      setCell(ws, rStart, 3, item.unit); // D
-      setCell(ws, rStart, 4, Number(item.quantity) || 0, '#,##0.##'); // E
+      styleCell(rowMain.getCell(2), { bold: true });
+      styleCell(rowMain.getCell(3), { align: 'right', wrap: true });
+      styleCell(rowMain.getCell(4), { align: 'center' });
+      styleCell(rowMain.getCell(5), { bold: true, numFmt: '#,##0.00' });
 
-      // Sub-rows for materials & labor
+      // Sub-rows for checked materials & labor stages
       for (let i = 0; i < blockHeight; i++) {
         const r = rStart + i;
-        const exR = r + 1;
+        const row = wsAnalysis.getRow(r);
+        const mat = checkedMats[i];
+        const lab = checkedLabs[i];
 
-        const mat = mats[i];
-        if (mat) {
-          const cons = mat.included ? (Number(mat.consumptionRate) || 0) : 0;
-          const wasteAmt = cons * ((Number(mat.wastePct) || 0) / 100);
-          setCell(ws, r, 5, mat.name); // F
-          setCell(ws, r, 6, mat.unit); // G
-          setCell(ws, r, 7, cons, '#,##0.###'); // H
-          setCell(ws, r, 8, wasteAmt, '#,##0.####'); // I
-          setCell(ws, r, 9, `=(H${exR}+I${exR})*$E$${exStart}`, '#,##0.##'); // J
-          setCell(ws, r, 10, Number(mat.unitPrice) || 0, '#,##0.##'); // K
-          setCell(ws, r, 11, `=(H${exR}+I${exR})*K${exR}`, '#,##0.##'); // L
-          setCell(ws, r, 12, `=J${exR}*K${exR}`, '#,##0.##'); // M
-        } else {
-          setCell(ws, r, 7, 0);
-          setCell(ws, r, 8, 0);
-          setCell(ws, r, 9, `=(H${exR}+I${exR})*$E$${exStart}`, '#,##0.##');
-          setCell(ws, r, 11, `=(H${exR}+I${exR})*K${exR}`, '#,##0.##');
-          setCell(ws, r, 12, `=J${exR}*K${exR}`, '#,##0.##');
+        if (i > 0) {
+          for (let c = 2; c <= 5; c++) {
+            styleCell(row.getCell(c), { fillArgb: 'FFD9D9D9' });
+          }
         }
 
-        const lab = labs[i];
-        if (lab) {
-          const rate = lab.included ? (Number(lab.ratePerMainUnit) || 0) : 0;
-          setCell(ws, r, 13, lab.name); // N
-          setCell(ws, r, 14, lab.unit); // O
-          setCell(ws, r, 15, rate, '#,##0.###'); // P
-          setCell(ws, r, 16, `=P${exR}*$E$${exStart}`, '#,##0.##'); // Q
-          setCell(ws, r, 17, Number(lab.unitPrice) || 0, '#,##0.##'); // R
-          setCell(ws, r, 18, `=P${exR}*R${exR}`, '#,##0.##'); // S
-          setCell(ws, r, 19, `=Q${exR}*R${exR}`, '#,##0.##'); // T
+        if (mat) {
+          const wasteDec = (Number(mat.wastePct) || 0) / 100;
+          row.getCell(6).value = mat.name;
+          row.getCell(7).value = mat.unit;
+          row.getCell(8).value = Number(mat.consumptionRate) || 0;
+          row.getCell(9).value = { formula: `H${r}*${wasteDec}` };
+          row.getCell(10).value = { formula: `(H${r}+I${r})*$E$${rStart}` };
+          row.getCell(11).value = Number(mat.unitPrice) || 0;
+          row.getCell(12).value = { formula: `(H${r}+I${r})*K${r}` };
+          row.getCell(13).value = { formula: `J${r}*K${r}` };
+
+          styleCell(row.getCell(6), { align: 'right' });
+          styleCell(row.getCell(7), { align: 'center' });
+          styleCell(row.getCell(8), { fillArgb: 'FFE2EFDA', numFmt: '#,##0.00' });
+          styleCell(row.getCell(9), { fillArgb: 'FFE2EFDA', numFmt: '#,##0.00' });
+          styleCell(row.getCell(10), { fillArgb: 'FFDDEBF7', numFmt: '#,##0.00' });
+          styleCell(row.getCell(11), { numFmt: '#,##0.00' });
+          styleCell(row.getCell(12), { fillArgb: 'FFE2EFDA', numFmt: '#,##0.00' });
+          styleCell(row.getCell(13), { fillArgb: 'FFDDEBF7', numFmt: '#,##0.00' });
         } else {
-          setCell(ws, r, 15, 0);
-          setCell(ws, r, 16, `=P${exR}*$E$${exStart}`, '#,##0.##');
-          setCell(ws, r, 18, `=P${exR}*R${exR}`, '#,##0.##');
-          setCell(ws, r, 19, `=Q${exR}*R${exR}`, '#,##0.##');
+          for (let c = 6; c <= 13; c++) {
+            styleCell(row.getCell(c), { fillArgb: 'FFD9D9D9' });
+          }
+        }
+
+        if (lab) {
+          row.getCell(14).value = lab.name;
+          row.getCell(15).value = lab.unit;
+          row.getCell(16).value = Number(lab.ratePerMainUnit) || 0;
+          row.getCell(17).value = { formula: `P${r}*$E$${rStart}` };
+          row.getCell(18).value = Number(lab.unitPrice) || 0;
+          row.getCell(19).value = { formula: `P${r}*R${r}` };
+          row.getCell(20).value = { formula: `Q${r}*R${r}` };
+
+          styleCell(row.getCell(14), { align: 'right' });
+          styleCell(row.getCell(15), { align: 'center' });
+          styleCell(row.getCell(16), { fillArgb: 'FFE2EFDA', numFmt: '#,##0.00' });
+          styleCell(row.getCell(17), { fillArgb: 'FFDDEBF7', numFmt: '#,##0.00' });
+          styleCell(row.getCell(18), { numFmt: '#,##0.00' });
+          styleCell(row.getCell(19), { fillArgb: 'FFE2EFDA', numFmt: '#,##0.00' });
+          styleCell(row.getCell(20), { fillArgb: 'FFDDEBF7', numFmt: '#,##0.00' });
+        } else {
+          for (let c = 14; c <= 20; c++) {
+            styleCell(row.getCell(c), { fillArgb: 'FFD9D9D9' });
+          }
+        }
+
+        if (i > 0) {
+          for (let c = 21; c <= 31; c++) styleCell(row.getCell(c), { fillArgb: 'FFD9D9D9' });
+          styleCell(row.getCell(36), { fillArgb: 'FFD9D9D9' });
+          styleCell(row.getCell(37), { fillArgb: 'FFD9D9D9' });
         }
       }
 
-      // Main item summary formulas on first row of block
-      setCell(ws, rStart, 20, `=SUM(L${exStart}:L${exEnd})+SUM(S${exStart}:S${exEnd})`, '#,##0.00'); // U: تكلفة وحدة البند المستهدفة
-      setCell(ws, rStart, 21, `=U${exStart}*(1+$F$5)`, '#,##0.00'); // V: شامل الضريبة 14%
-      setCell(ws, rStart, 22, `=V${exStart}*E${exStart}`, '#,##0.00'); // W: إجمالي التكلفة المستهدفة شامل الضريبة
-      setCell(ws, rStart, 23, `=$F$15`, '0.0%'); // X: نسبة التجهيزات والمصاريف
-      setCell(ws, rStart, 24, `=$F$16`, '0.0%'); // Y: نسبة الأرباح
-      setCell(ws, rStart, 25, `=W${exStart}*Y${exStart}`, '#,##0.00'); // Z: إجمالي الربح
-      setCell(ws, rStart, 26, `=V${exStart}*(1+X${exStart}+Y${exStart})`, '#,##0.00'); // AA
-      setCell(ws, rStart, 27, `=AC${exStart}/(1+$F$5)`, '#,##0.00'); // AB: فئة تحليلية في حال ضريبة منفصلة
-      setCell(ws, rStart, 28, `=(U${exStart}+V${exStart}*(X${exStart}+Y${exStart}))/(1-$F$8)`, '#,##0.00'); // AC: فئة البند التحليلية
-      setCell(ws, rStart, 29, `=MROUND(AC${exStart},5)`, '#,##0.00'); // AD: فئة البند النهائية
-      setCell(ws, rStart, 30, `=AD${exStart}*E${exStart}`, '#,##0.00'); // AE: إجمالي قيمة البند النهائية
-      setCell(ws, rStart, 35, `=AD${exStart}-AC${exStart}`, '#,##0.00'); // AJ: قيمة إحتياطي لوحدة البند
-      setCell(ws, rStart, 36, `=AJ${exStart}*E${exStart}`, '#,##0.00'); // AK: قيمة إحتياطي للإجمالي كمية البند
+      // Main Item Summary Formulas on rStart
+      rowMain.getCell(21).value = { formula: `(SUM(L${rStart}:L${rEnd}))+(SUM(S${rStart}:S${rEnd}))` }; // U
+      rowMain.getCell(22).value = { formula: `U${rStart}*(1+'%'!$F$5)` }; // V
+      rowMain.getCell(23).value = { formula: `E${rStart}*V${rStart}` }; // W
+      rowMain.getCell(24).value = { formula: `'%'!$F$14` }; // X
+      rowMain.getCell(25).value = { formula: `'%'!$F$15` }; // Y
+      rowMain.getCell(26).value = { formula: `W${rStart}*Y${rStart}` }; // Z
+      rowMain.getCell(27).value = { formula: `V${rStart}*(1+X${rStart}+Y${rStart})` }; // AA
+      rowMain.getCell(28).value = { formula: `AC${rStart}/(1+'%'!$F$5)` }; // AB
+      rowMain.getCell(29).value = { formula: `(U${rStart}+V${rStart}*(X${rStart}+Y${rStart}))/(1-'%'!$F$8)` }; // AC
 
-      curRow += blockHeight;
+      if (item.isManualRate && Number.isFinite(parseFloat(item.manualRate))) {
+        rowMain.getCell(30).value = Number(item.manualRate);
+      } else if (roundingStep > 0) {
+        rowMain.getCell(30).value = { formula: `CEILING(AC${rStart},${roundingStep})` };
+      } else {
+        rowMain.getCell(30).value = { formula: `AC${rStart}` };
+      }
+
+      rowMain.getCell(31).value = { formula: `E${rStart}*AD${rStart}` }; // AE
+      rowMain.getCell(36).value = { formula: `AD${rStart}-AC${rStart}` }; // AJ
+      rowMain.getCell(37).value = { formula: `E${rStart}*AJ${rStart}` }; // AK
+
+      styleCell(rowMain.getCell(21), { fillArgb: 'FFFCE4D6', bold: true, numFmt: '#,##0.00' });
+      styleCell(rowMain.getCell(22), { fillArgb: 'FFFCE4D6', bold: true, numFmt: '#,##0.00' });
+      styleCell(rowMain.getCell(23), { fillArgb: 'FFFCE4D6', bold: true, numFmt: '#,##0.00' });
+      styleCell(rowMain.getCell(24), { numFmt: '0.0%' });
+      styleCell(rowMain.getCell(25), { numFmt: '0.0%' });
+      styleCell(rowMain.getCell(26), { numFmt: '#,##0.00' });
+      styleCell(rowMain.getCell(27), { numFmt: '#,##0.00' });
+      styleCell(rowMain.getCell(28), { fillArgb: 'FFFFF2CC', numFmt: '#,##0.00' });
+      styleCell(rowMain.getCell(29), { fillArgb: 'FFFFF2CC', bold: true, numFmt: '#,##0.00' });
+      styleCell(rowMain.getCell(30), { fillArgb: 'FFFFF2CC', bold: true, numFmt: '#,##0.00' });
+      styleCell(rowMain.getCell(31), { fillArgb: 'FFFFF2CC', bold: true, numFmt: '#,##0.00' });
+      styleCell(rowMain.getCell(36), { fillArgb: 'FFFFF2CC', numFmt: '#,##0.00' });
+      styleCell(rowMain.getCell(37), { fillArgb: 'FFFFF2CC', bold: true, numFmt: '#,##0.00' });
+
+      // Advance by blockHeight + 2 blank separator rows
+      curRow += blockHeight + 2;
     });
 
-    // ---------------------------------------------------------
-    // 4. Bottom Project Summary Block
-    // ---------------------------------------------------------
-    const lastDataRow = curRow; // 1-based Excel row of last item row
-    const firstDataRow = 28;
-    const sumStart = curRow + 1;
-
-    setCell(ws, sumStart, 2, 'ملخص إجماليات مشروع');
-    setCell(ws, sumStart, 13, 'تاريخ :');
-    setCell(ws, sumStart, 14, new Date().toISOString().slice(0, 10));
-
-    setCell(ws, sumStart + 2, 2, 'إجمالي قيمة المقايسة    ج.م');
-    setCell(ws, sumStart + 2, 13, `=SUM(AE${firstDataRow}:AE${lastDataRow})`, '#,##0.00');
-
-    setCell(ws, sumStart + 4, 2, 'إجمالي قيمة إحتياطي المقايسة    ج.م');
-    setCell(ws, sumStart + 4, 10, `=SUM(AK${firstDataRow}:AK${lastDataRow})`, '#,##0.00');
-
-    setCell(ws, sumStart + 6, 2, 'إجمالي التكلفة المستهدفة شامل الضريبة 14 %');
-    setCell(ws, sumStart + 6, 10, `=SUM(W${firstDataRow}:W${lastDataRow})`, '#,##0.00');
-
-    setCell(ws, sumStart + 8, 2, 'نسبة دراسة المشروع النهائية');
-    setCell(ws, sumStart + 8, 10, '=F16', '0.0%');
-
-    // Sheet range, column widths, and RTL view
-    ws['!ref'] = XLSX.utils.encode_range({
-      s: { r: 0, c: 0 },
-      e: { r: sumStart + 9, c: 36 },
-    });
-    ws['!cols'] = [
-      { wch: 3 }, { wch: 8 }, { wch: 44 }, { wch: 10 }, { wch: 10 },
-      { wch: 24 }, { wch: 10 }, { wch: 14 }, { wch: 14 }, { wch: 16 },
-      { wch: 12 }, { wch: 14 }, { wch: 16 }, { wch: 22 }, { wch: 10 },
-      { wch: 14 }, { wch: 16 }, { wch: 12 }, { wch: 14 }, { wch: 16 },
-      { wch: 16 }, { wch: 18 }, { wch: 18 }, { wch: 14 }, { wch: 12 },
-      { wch: 15 }, { wch: 18 }, { wch: 18 }, { wch: 18 }, { wch: 16 },
-      { wch: 18 }, { wch: 3 }, { wch: 3 }, { wch: 3 }, { wch: 3 },
-      { wch: 16 }, { wch: 18 },
+    // =========================================================
+    // SHEET 3: 'Summary' (ملخص إجماليات مشروع)
+    // =========================================================
+    const wsSum = wb.addWorksheet('Summary', { views: [{ rightToLeft: true }] });
+    wsSum.columns = [
+      { width: 4 }, { width: 40 }, { width: 10 }, { width: 10 }, { width: 10 },
+      { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 },
+      { width: 24 },
     ];
-    ws['!views'] = [{ rightToLeft: true }];
 
-    XLSX.utils.book_append_sheet(wb, ws, 'تحليل أسعار بنود مشروع');
+    wsSum.getCell('B3').value = 'ملخص إجماليات مشروع';
+    styleCell(wsSum.getCell('B3'), { fillArgb: 'FF1E3A8A', fontColorArgb: 'FFFFFFFF', bold: true, align: 'right', border: DARK_BORDER });
+    styleCell(wsSum.getCell('K3'), { fillArgb: 'FF1E3A8A', fontColorArgb: 'FFFFFFFF', bold: true, align: 'center', border: DARK_BORDER });
+    wsSum.getCell('K3').value = new Date().toISOString().slice(0, 10);
 
+    const summaryRows = [
+      { row: 5, label: 'إجمالي قيمة المقايسة ج.م', formula: 'SUM(Analysis!AE:AE)', fmt: '#,##0.00', fill: 'FFE2EFDA' },
+      { row: 7, label: 'إجمالي قيمة إحتياطي المقايسة ج.م', formula: 'SUM(Analysis!AK:AK)', fmt: '#,##0.00', fill: 'FFFFF2CC' },
+      { row: 9, label: 'إجمالي التكلفة المستهدفة شامل الضريبة', formula: 'SUM(Analysis!W:W)', fmt: '#,##0.00', fill: 'FFFCE4D6' },
+      { row: 11, label: 'نسبة دراسة المشروع النهائية', formula: 'IF(Summary!K9=0,0,SUM(Analysis!Z:Z)/Summary!K9)', fmt: '0.0%', fill: 'FFDDEBF7' },
+    ];
+
+    summaryRows.forEach((sr) => {
+      const bCell = wsSum.getCell(`B${sr.row}`);
+      const kCell = wsSum.getCell(`K${sr.row}`);
+      bCell.value = sr.label;
+      kCell.value = { formula: sr.formula };
+      styleCell(bCell, { fillArgb: sr.fill, bold: true, align: 'right', border: DARK_BORDER });
+      styleCell(kCell, { fillArgb: sr.fill, bold: true, align: 'center', numFmt: sr.fmt, border: DARK_BORDER });
+    });
+
+    // Generate & download .xlsx
+    const buffer = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
     const dateStr = new Date().toISOString().slice(0, 10);
-    XLSX.writeFile(wb, `MEP_BOQ_Analysis_${dateStr}.xlsx`);
+    a.href = url;
+    a.download = `MEP_BOQ_Analysis_${dateStr}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
   }
 
   return { exportBOQ };

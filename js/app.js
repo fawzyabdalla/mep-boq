@@ -25,7 +25,6 @@
   const modalPercentages = document.getElementById('modalPercentages');
   const formPercentages = document.getElementById('formPercentages');
 
-  // Escape HTML safely
   function esc(str) {
     return String(str ?? '')
       .replace(/&/g, '&amp;')
@@ -62,6 +61,24 @@
     return db.items.find((it) => it.id === selectedItemId) || null;
   }
 
+  function duplicateMainItem(itemId) {
+    const orig = db.items.find((it) => it.id === itemId);
+    if (!orig) return;
+    const cloned = {
+      ...JSON.parse(JSON.stringify(orig)),
+      id: Store.uid('item'),
+      code: `${orig.code}-نسخة`,
+      materials: (orig.materials || []).map((m) => ({ ...m, id: Store.uid('mat') })),
+      laborStages: (orig.laborStages || []).map((l) => ({ ...l, id: Store.uid('lab') })),
+    };
+    const origIdx = db.items.findIndex((it) => it.id === itemId);
+    db.items.splice(origIdx + 1, 0, cloned);
+    selectedItemId = cloned.id;
+    persist();
+    renderAll();
+    showToast('تم تكرار البند بجميع خاماته ومصنعياته', 'success');
+  }
+
   // ---------------------------------------------------------
   // Render Right Sidebar: Main BOQ Items List
   // ---------------------------------------------------------
@@ -78,7 +95,7 @@
     if (filtered.length === 0) {
       elItemsList.innerHTML = `
         <div class="text-center py-10 px-4 text-slate-400 text-sm">
-          لا توجد بنود مطابقة. اضغط على "+ إضافة بند رئيسي جديد" للبدء.
+          لا توجد بنود حالياً. اضغط على "+ إضافة بند رئيسي جديد" أو استورد ملف JSON.
         </div>
       `;
       return;
@@ -100,7 +117,11 @@
                 isActive ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-700'
               }">${esc(item.code)}</span>
 
-              <div class="flex items-center gap-1 opacity-80 group-hover:opacity-100">
+              <div class="flex items-center gap-1 opacity-85 group-hover:opacity-100">
+                <button type="button" data-action="duplicate-item" data-id="${esc(item.id)}" title="تكرار البند"
+                  class="px-1.5 py-0.5 rounded-md text-[10px] font-bold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 transition cursor-pointer">
+                  تكرار
+                </button>
                 <button type="button" data-action="edit-item" data-id="${esc(item.id)}" title="تعديل البند"
                   class="p-1 rounded-md text-slate-400 hover:text-brand-600 hover:bg-brand-100/60 transition cursor-pointer">
                   <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -109,9 +130,7 @@
                 </button>
                 <button type="button" data-action="delete-item" data-id="${esc(item.id)}" title="حذف البند"
                   class="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-100/60 transition cursor-pointer">
-                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                  </svg>
+                  🗑️
                 </button>
               </div>
             </div>
@@ -147,12 +166,18 @@
               <path stroke-linecap="round" stroke-linejoin="round" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
           </div>
-          <h3 class="text-lg font-bold text-slate-900 mb-2">لا يوجد بند محدد</h3>
-          <p class="text-sm text-slate-500 mb-5">اختر بنداً من القائمة اليمنى أو أضف بنداً رئيسياً جديداً لبدء تحليل التكلفة.</p>
-          <button type="button" onclick="document.getElementById('btnAddMainItem').click()"
-            class="px-5 py-2.5 rounded-xl bg-brand-600 text-white font-bold text-sm hover:bg-brand-700 transition cursor-pointer">
-            + إضافة بند رئيسي جديد
-          </button>
+          <h3 class="text-lg font-bold text-slate-900 mb-2">مساحة العمل فارغة</h3>
+          <p class="text-sm text-slate-500 mb-5">ابدأ بإضافة بند رئيسي جديد أو استورد ملف JSON الخاص بمشروعك.</p>
+          <div class="flex flex-wrap items-center justify-center gap-3">
+            <button type="button" onclick="document.getElementById('btnAddMainItem').click()"
+              class="px-5 py-2.5 rounded-xl bg-brand-600 text-white font-bold text-sm hover:bg-brand-700 transition cursor-pointer">
+              + إضافة بند رئيسي جديد
+            </button>
+            <label for="inputImportJSON"
+              class="px-5 py-2.5 rounded-xl bg-slate-100 text-slate-700 border border-slate-200 font-bold text-sm hover:bg-slate-200 transition cursor-pointer">
+              استيراد JSON
+            </label>
+          </div>
         </div>
       `;
       return;
@@ -200,9 +225,7 @@
             <td class="p-2 text-center">
               <button type="button" data-action="delete-mat" data-id="${esc(mat.id)}" title="حذف الخامة"
                 class="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
+                🗑️
               </button>
             </td>
           </tr>
@@ -247,9 +270,7 @@
             <td class="p-2 text-center">
               <button type="button" data-action="delete-lab" data-id="${esc(lab.id)}" title="حذف المصنعية"
                 class="p-1.5 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                </svg>
+                🗑️
               </button>
             </td>
           </tr>
@@ -270,10 +291,14 @@
             </span>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-2">
             <label class="text-xs font-bold text-slate-600">كمية المشروع:</label>
             <input id="inlineItemQty" type="number" step="any" min="0" value="${item.quantity}"
               class="no-spinner w-24 px-2.5 py-1 text-sm font-extrabold text-center rounded-lg border border-slate-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 outline-none" />
+            <button type="button" data-action="duplicate-item" data-id="${esc(item.id)}"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition cursor-pointer">
+              تكرار البند
+            </button>
             <button type="button" data-action="edit-item" data-id="${esc(item.id)}"
               class="px-3 py-1.5 rounded-lg text-xs font-bold text-brand-700 bg-brand-50 hover:bg-brand-100 transition cursor-pointer">
               تعديل بيانات البند
@@ -312,7 +337,7 @@
                 <th class="p-2.5 text-center">الهالك %</th>
                 <th class="p-2.5 text-center">سعر الوحدة</th>
                 <th class="p-2.5 text-left">الإجمالي (بالهالك)</th>
-                <th class="p-2.5 text-center w-10"></th>
+                <th class="p-2.5 text-center w-10">حذف</th>
               </tr>
             </thead>
             <tbody>
@@ -351,7 +376,7 @@
                 <th class="p-2.5 text-center">المعامل / الكمية</th>
                 <th class="p-2.5 text-center">سعر المصنعية</th>
                 <th class="p-2.5 text-left">تكلفة المرحلة</th>
-                <th class="p-2.5 text-center w-10"></th>
+                <th class="p-2.5 text-center w-10">حذف</th>
               </tr>
             </thead>
             <tbody>
@@ -369,7 +394,7 @@
   // ---------------------------------------------------------
   // Render Left Summary Card & Overall Project Total
   // ---------------------------------------------------------
-  function renderSummary() {
+  function renderSummary(skipInputSync = false) {
     const item = getSelectedItem();
     const proj = Calc.calcProjectTotals(db.items, db.percentages);
 
@@ -382,71 +407,111 @@
     } else {
       const c = Calc.calcItem(item, db.percentages);
       const p = db.percentages;
-      elSummary.innerHTML = `
-        <div class="px-5 py-3.5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
-          <h3 class="font-extrabold text-slate-900 text-sm">ملخص تكلفة البند</h3>
-          <span class="text-xs font-bold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md">${esc(item.code)}</span>
-        </div>
+      const activeInput = document.activeElement && document.activeElement.id === 'inputManualFinalRate';
 
-        <div class="p-5 space-y-3 text-xs">
-          <div class="flex justify-between text-slate-600">
-            <span>صافي الخامات (${c.includedMaterialsCount})</span>
-            <span class="font-bold text-slate-800">${Calc.formatMoney(c.netMaterialCost)} ج.م</span>
-          </div>
-          <div class="flex justify-between text-slate-600">
-            <span>قيمة الهالك</span>
-            <span class="font-bold text-amber-700">+ ${Calc.formatMoney(c.materialWasteCost)} ج.م</span>
-          </div>
-          <div class="flex justify-between text-slate-800 font-bold pt-1 border-t border-dashed border-slate-200">
-            <span>إجمالي الخامات بالهالك</span>
-            <span>${Calc.formatMoney(c.grossMaterialCost)} ج.م</span>
+      if (skipInputSync && activeInput && elSummary.querySelector('#sumFinalTotal')) {
+        // Update live numbers in-place without destroying focus on #inputManualFinalRate
+        elSummary.querySelector('#sumAnalyticalRate').textContent = `${Calc.formatMoney(c.analyticalRate)} ج.م`;
+        elSummary.querySelector('#sumUnitReserve').textContent = `${Calc.formatMoney(c.unitReserve)} ج.م`;
+        elSummary.querySelector('#sumTotalReserve').textContent = `${Calc.formatMoney(c.totalItemReserve)} ج.م`;
+        elSummary.querySelector('#sumFinalTotal').textContent = `${Calc.formatMoney(c.totalItemPrice)} ج.م`;
+      } else {
+        elSummary.innerHTML = `
+          <div class="px-5 py-3.5 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between">
+            <h3 class="font-extrabold text-slate-900 text-sm">ملخص تكلفة البند</h3>
+            <span class="text-xs font-bold text-brand-700 bg-brand-50 px-2 py-0.5 rounded-md">${esc(item.code)}</span>
           </div>
 
-          <div class="flex justify-between text-slate-800 font-bold">
-            <span>إجمالي المصنعيات (${c.includedLaborCount})</span>
-            <span>${Calc.formatMoney(c.totalLaborCost)} ج.م</span>
-          </div>
+          <div class="p-5 space-y-2.5 text-xs">
+            <div class="flex justify-between text-slate-600">
+              <span>صافي الخامات (${c.includedMaterialsCount})</span>
+              <span class="font-bold text-slate-800">${Calc.formatMoney(c.netMaterialCost)} ج.م</span>
+            </div>
+            <div class="flex justify-between text-slate-600">
+              <span>قيمة الهالك</span>
+              <span class="font-bold text-amber-700">+ ${Calc.formatMoney(c.materialWasteCost)} ج.م</span>
+            </div>
+            <div class="flex justify-between text-slate-800 font-bold pt-1 border-t border-dashed border-slate-200">
+              <span>إجمالي الخامات بالهالك</span>
+              <span>${Calc.formatMoney(c.grossMaterialCost)} ج.م</span>
+            </div>
 
-          <div class="p-2.5 rounded-xl bg-slate-100 flex justify-between items-center font-extrabold text-slate-900">
-            <span>التكلفة المباشرة للوحدة</span>
-            <span>${Calc.formatMoney(c.directUnitCost)} ج.م</span>
-          </div>
+            <div class="flex justify-between text-slate-800 font-bold">
+              <span>إجمالي المصنعيات (${c.includedLaborCount})</span>
+              <span>${Calc.formatMoney(c.totalLaborCost)} ج.م</span>
+            </div>
 
-          <div class="space-y-2 pt-1 text-slate-600">
-            <div class="flex justify-between">
-              <span>مصاريف إدارية وتجهيز (${p.overheads}%)</span>
-              <span class="font-semibold">${Calc.formatMoney(c.overheadsAmount)} ج.م</span>
+            <div class="p-2.5 rounded-xl bg-slate-100 flex justify-between items-center font-extrabold text-slate-900">
+              <span>تكلفة الوحدة المستهدفة</span>
+              <span>${Calc.formatMoney(c.directUnitCost)} ج.م</span>
             </div>
-            <div class="flex justify-between">
-              <span>تأمينات وضرائب (${p.insuranceTaxes}%)</span>
-              <span class="font-semibold">${Calc.formatMoney(c.insuranceTaxesAmount)} ج.م</span>
-            </div>
-            <div class="flex justify-between">
-              <span>هامش الربح (${p.profit}%)</span>
-              <span class="font-semibold text-emerald-700">${Calc.formatMoney(c.profitAmount)} ج.م</span>
-            </div>
-            <div class="flex justify-between font-bold text-slate-800 pt-1 border-t border-slate-100">
-              <span>فئة الوحدة قبل الضريبة</span>
-              <span>${Calc.formatMoney(c.unitRateExclVat)} ج.م</span>
-            </div>
-            <div class="flex justify-between">
-              <span>ضريبة القيمة المضافة (${p.vat}%)</span>
-              <span class="font-semibold">${Calc.formatMoney(c.vatAmount)} ج.م</span>
-            </div>
-          </div>
 
-          <div class="p-3.5 rounded-xl bg-brand-50 border border-brand-200 space-y-1.5">
-            <div class="flex justify-between items-center">
-              <span class="font-extrabold text-brand-900">فئة البند النهائية</span>
-              <span class="text-base font-extrabold text-brand-700">${Calc.formatMoney(c.finalUnitRate)} ج.م</span>
+            <div class="space-y-1.5 pt-1 text-slate-600">
+              <div class="flex justify-between">
+                <span>المستهدفة شامل الضريبة (${p.vat}%)</span>
+                <span class="font-semibold">${Calc.formatMoney(c.targetInclVatUnit)} ج.م</span>
+              </div>
+              <div class="flex justify-between">
+                <span>تجهيزات ومحملات (${p.overheads}%) + ربح (${p.profit}%)</span>
+                <span class="font-semibold">${Calc.formatMoney(c.overheadsAmount + c.profitAmount)} ج.م</span>
+              </div>
+              <div class="flex justify-between">
+                <span>تأمينات وضرائب (${p.insuranceTaxes}%)</span>
+                <span class="font-semibold">مُحملة بالمعادلة</span>
+              </div>
+              <div class="flex justify-between font-bold text-slate-800 pt-1.5 border-t border-slate-100">
+                <span>فئة البند التحليلية</span>
+                <span id="sumAnalyticalRate">${Calc.formatMoney(c.analyticalRate)} ج.م</span>
+              </div>
             </div>
-            <div class="flex justify-between items-center text-[11px] text-brand-800 pt-1.5 border-t border-brand-200/70">
-              <span>إجمالي البند (${Calc.formatNumber(c.quantity)} ${esc(item.unit)})</span>
-              <span class="text-sm font-extrabold">${Calc.formatMoney(c.totalItemPrice)} ج.م</span>
+
+            <!-- Hybrid Auto / Manual Final Unit Rate -->
+            <div class="p-3.5 rounded-xl bg-brand-50 border border-brand-200 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <label for="inputManualFinalRate" class="font-extrabold text-brand-900 text-[11px]">
+                  فئة البند النهائية المقربة:
+                </label>
+                <div class="flex items-center gap-1">
+                  ${
+                    c.isManual
+                      ? `<button id="btnResetManualRate" type="button" title="العودة للتقريب التلقائي"
+                           class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-100 text-amber-800 hover:bg-amber-200 transition cursor-pointer">
+                           🔄 تلقائي
+                         </button>`
+                      : `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-100 text-emerald-800">تلقائي</span>`
+                  }
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <input id="inputManualFinalRate" type="number" step="any" min="0"
+                  value="${Number(c.finalUnitRate.toFixed(2))}"
+                  class="no-spinner flex-1 px-2.5 py-1.5 text-sm font-extrabold text-center rounded-lg border ${
+                    c.isManual ? 'border-amber-400 bg-amber-50/60 text-amber-900' : 'border-brand-300 bg-white text-brand-800'
+                  } focus:ring-2 focus:ring-brand-500/30 outline-none" />
+                <span class="text-xs font-bold text-brand-800">ج.م</span>
+              </div>
+
+              <div class="flex justify-between items-center text-[11px] text-slate-600 pt-1 border-t border-brand-200/70">
+                <span>احتياطي الوحدة:</span>
+                <span id="sumUnitReserve" class="font-bold ${c.unitReserve >= 0 ? 'text-emerald-700' : 'text-rose-600'}">
+                  ${Calc.formatMoney(c.unitReserve)} ج.م
+                </span>
+              </div>
+              <div class="flex justify-between items-center text-[11px] text-slate-600">
+                <span>إجمالي احتياطي البند:</span>
+                <span id="sumTotalReserve" class="font-bold ${c.totalItemReserve >= 0 ? 'text-emerald-700' : 'text-rose-600'}">
+                  ${Calc.formatMoney(c.totalItemReserve)} ج.م
+                </span>
+              </div>
+              <div class="flex justify-between items-center text-xs text-brand-900 pt-1.5 border-t border-brand-200">
+                <span class="font-bold">إجمالي البند (${Calc.formatNumber(c.quantity)} ${esc(item.unit)})</span>
+                <span id="sumFinalTotal" class="text-sm font-extrabold text-brand-700">${Calc.formatMoney(c.totalItemPrice)} ج.م</span>
+              </div>
             </div>
           </div>
-        </div>
-      `;
+        `;
+      }
     }
 
     elProjectTotal.innerHTML = `
@@ -463,12 +528,12 @@
           <span class="font-bold text-white">${Calc.formatMoney(proj.totalDirect)} ج.م</span>
         </div>
         <div class="flex justify-between">
-          <span>الإجمالي قبل الضريبة:</span>
-          <span class="font-bold text-white">${Calc.formatMoney(proj.totalExclVat)} ج.م</span>
+          <span>المستهدفة شامل الضريبة:</span>
+          <span class="font-bold text-white">${Calc.formatMoney(proj.totalTargetInclVat)} ج.م</span>
         </div>
         <div class="flex justify-between">
-          <span>ضريبة القيمة المضافة (VAT):</span>
-          <span class="font-bold text-white">${Calc.formatMoney(proj.totalVat)} ج.م</span>
+          <span>إجمالي احتياطي المقايسة:</span>
+          <span class="font-bold text-emerald-300">${Calc.formatMoney(proj.totalReserve)} ج.م</span>
         </div>
       </div>
     `;
@@ -548,6 +613,8 @@
         unit,
         quantity,
         description,
+        isManualRate: false,
+        manualRate: null,
         materials: [
           {
             id: Store.uid('mat'),
@@ -580,8 +647,15 @@
     renderAll();
   });
 
-  // Sidebar click delegation (select, edit, delete)
+  // Sidebar click delegation (select, duplicate, edit, delete)
   elItemsList.addEventListener('click', (e) => {
+    const btnDup = e.target.closest('[data-action="duplicate-item"]');
+    if (btnDup) {
+      e.stopPropagation();
+      duplicateMainItem(btnDup.dataset.id);
+      return;
+    }
+
     const btnEdit = e.target.closest('[data-action="edit-item"]');
     if (btnEdit) {
       e.stopPropagation();
@@ -648,6 +722,12 @@
       return;
     }
 
+    const btnDup = e.target.closest('[data-action="duplicate-item"]');
+    if (btnDup) {
+      duplicateMainItem(item.id);
+      return;
+    }
+
     const btnEdit = e.target.closest('[data-action="edit-item"]');
     if (btnEdit) {
       openMainItemModal(item);
@@ -656,22 +736,28 @@
 
     const delMat = e.target.closest('[data-action="delete-mat"]');
     if (delMat) {
-      item.materials = item.materials.filter((m) => m.id !== delMat.dataset.id);
-      persist();
-      renderAll();
+      if (confirm('هل تريد حذف هذه الخامة من البند؟')) {
+        item.materials = item.materials.filter((m) => m.id !== delMat.dataset.id);
+        persist();
+        renderAll();
+        showToast('تم حذف الخامة');
+      }
       return;
     }
 
     const delLab = e.target.closest('[data-action="delete-lab"]');
     if (delLab) {
-      item.laborStages = item.laborStages.filter((l) => l.id !== delLab.dataset.id);
-      persist();
-      renderAll();
+      if (confirm('هل تريد حذف مرحلة المصنعية هذه؟')) {
+        item.laborStages = item.laborStages.filter((l) => l.id !== delLab.dataset.id);
+        persist();
+        renderAll();
+        showToast('تم حذف المصنعية');
+      }
       return;
     }
   });
 
-  // Center Workspace inline input & checkbox handling (preserves input focus!)
+  // Center Workspace inline input & checkbox handling
   elCenter.addEventListener('input', (e) => {
     const item = getSelectedItem();
     if (!item) return;
@@ -739,12 +825,45 @@
     renderAll();
   });
 
+  // Left Summary Card: Manual Final Rate Override & Reset to Auto
+  elSummary.addEventListener('input', (e) => {
+    if (e.target.id !== 'inputManualFinalRate') return;
+    const item = getSelectedItem();
+    if (!item) return;
+    item.isManualRate = true;
+    item.manualRate = parseFloat(e.target.value) || 0;
+    persist();
+    renderSummary(true);
+    const sidebarTotal = document.querySelector(`[data-sidebar-total="${item.id}"]`);
+    if (sidebarTotal) {
+      sidebarTotal.textContent = `${Calc.formatMoney(Calc.calcItem(item, db.percentages).totalItemPrice)} ج.م`;
+    }
+  });
+
+  elSummary.addEventListener('change', (e) => {
+    if (e.target.id === 'inputManualFinalRate') {
+      renderSummary(false);
+    }
+  });
+
+  elSummary.addEventListener('click', (e) => {
+    if (!e.target.closest('#btnResetManualRate')) return;
+    const item = getSelectedItem();
+    if (!item) return;
+    item.isManualRate = false;
+    item.manualRate = null;
+    persist();
+    renderAll();
+    showToast('تمت العودة للتقريب التلقائي لفئة البند', 'success');
+  });
+
   // Project Percentages Settings Modal
   document.getElementById('btnOpenPercentages').addEventListener('click', () => {
     document.getElementById('pctVat').value = db.percentages.vat;
     document.getElementById('pctInsurance').value = db.percentages.insuranceTaxes;
     document.getElementById('pctOverheads').value = db.percentages.overheads;
     document.getElementById('pctProfit').value = db.percentages.profit;
+    document.getElementById('pctRoundingStep').value = String(db.percentages.roundingStep ?? 5);
     openModal(modalPercentages);
   });
 
@@ -754,6 +873,7 @@
     document.getElementById('pctInsurance').value = def.insuranceTaxes;
     document.getElementById('pctOverheads').value = def.overheads;
     document.getElementById('pctProfit').value = def.profit;
+    document.getElementById('pctRoundingStep').value = String(def.roundingStep);
   });
 
   formPercentages.addEventListener('submit', (e) => {
@@ -763,6 +883,7 @@
       insuranceTaxes: parseFloat(document.getElementById('pctInsurance').value) || 0,
       overheads: parseFloat(document.getElementById('pctOverheads').value) || 0,
       profit: parseFloat(document.getElementById('pctProfit').value) || 0,
+      roundingStep: parseInt(document.getElementById('pctRoundingStep').value, 10) || 0,
     };
     persist();
     closeModal(modalPercentages);
@@ -798,22 +919,23 @@
   });
 
   // Excel Export (.xlsx)
-  document.getElementById('btnExportExcel').addEventListener('click', () => {
+  document.getElementById('btnExportExcel').addEventListener('click', async () => {
     try {
-      Excel.exportBOQ(db);
-      showToast('تم تصدير ملف Excel (3 شيتات) بنجاح', 'success');
+      await Excel.exportBOQ(db);
+      showToast('تم تصدير ملف Excel المنسق (3 شيتات) بنجاح', 'success');
     } catch (err) {
+      console.error(err);
       showToast(err.message || 'حدث خطأ أثناء التصدير', 'error');
     }
   });
 
-  // Reset Demo Data
+  // Reset / Clear Workspace
   document.getElementById('btnResetDemo').addEventListener('click', () => {
-    if (confirm('هل تريد استعادة البيانات الافتراضية للمقايسة؟ سيتم استبدال البيانات الحالية.')) {
+    if (confirm('هل تريد مسح جميع البنود الحالية والبدء بقاعدة بيانات فارغة؟')) {
       db = Store.resetToSample();
-      selectedItemId = db.items.length > 0 ? db.items[0].id : null;
+      selectedItemId = null;
       renderAll();
-      showToast('تمت استعادة البيانات الافتراضية');
+      showToast('تم مسح البيانات والبدء من جديد');
     }
   });
 
