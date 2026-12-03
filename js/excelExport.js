@@ -1,5 +1,5 @@
 /**
- * ExcelJS Styled RTL 3-Sheet Export with Live Formulas:
+ * ExcelJS Styled RTL 3-Sheet Export Matching 'Mosque Building mac.xlsx' 1:1
  * Sheet 1: '%' (نسب المشروع)
  * Sheet 2: 'Analysis' (تحليل الأسعار)
  * Sheet 3: 'Summary' (ملخص إجماليات مشروع)
@@ -19,7 +19,18 @@ window.MEPExcelExport = (() => {
     right: { style: 'thin', color: { argb: 'FF475569' } },
   };
 
-  function styleCell(cell, { fillArgb, fontColorArgb = 'FF0F172A', bold = false, align = 'center', wrap = false, numFmt = null, border = THIN_BORDER } = {}) {
+  function styleCell(
+    cell,
+    {
+      fillArgb = null,
+      fontColorArgb = 'FF0F172A',
+      bold = false,
+      align = 'center',
+      wrap = false,
+      numFmt = null,
+      border = THIN_BORDER,
+    } = {}
+  ) {
     if (fillArgb) {
       cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: fillArgb } };
     }
@@ -27,6 +38,20 @@ window.MEPExcelExport = (() => {
     cell.alignment = { horizontal: align, vertical: 'middle', wrapText: wrap };
     if (border) cell.border = border;
     if (numFmt) cell.numFmt = numFmt;
+  }
+
+  function toEnglishSectionTitle(deptName) {
+    const map = {
+      'مكافحة حريق (Firefighting)': 'FIRE FIGHTING',
+      'تكييف وتهوية (HVAC)': 'HVAC',
+      'أعمال صحية وسباكة (Plumbing)': 'PLUMBING',
+      'غازات طبية وصناعية (Medical & Industrial Gases)': 'MEDICAL & INDUSTRIAL GASES',
+      'محطات التبريد والمضخات (Chilled Water & Pump Rooms)': 'CHILLED WATER & PUMP ROOMS',
+      "أعمال عامة ومساعدة (General & Builder's Works)": "GENERAL & BUILDER'S WORKS",
+    };
+    if (map[deptName]) return map[deptName];
+    const match = String(deptName || '').match(/\(([^)]+)\)/);
+    return match ? match[1].toUpperCase() : String(deptName || 'GENERAL').toUpperCase();
   }
 
   async function exportBOQ(db) {
@@ -38,12 +63,12 @@ window.MEPExcelExport = (() => {
     wb.creator = 'MEP BOQ & Cost Analysis';
     wb.created = new Date();
 
+    const Calc = window.MEPCalculator;
     const { items, percentages } = db;
     const vatDec = (Number(percentages.vat) || 0) / 100;
     const insDec = (Number(percentages.insuranceTaxes) || 0) / 100;
     const ovhDec = (Number(percentages.overheads) || 0) / 100;
     const prfDec = (Number(percentages.profit) || 0) / 100;
-    const roundingStep = Number(percentages.roundingStep ?? 5);
 
     // =========================================================
     // SHEET 1: '%' (نسب المشروع)
@@ -51,56 +76,104 @@ window.MEPExcelExport = (() => {
     const wsPct = wb.addWorksheet('%', { views: [{ rightToLeft: true }] });
     wsPct.columns = [
       { width: 4 },  // A
-      { width: 42 }, // B
-      { width: 12 }, // C
-      { width: 12 }, // D
-      { width: 12 }, // E
-      { width: 16 }, // F
+      { width: 40 }, // B
+      { width: 10 }, // C
+      { width: 10 }, // D
+      { width: 10 }, // E
+      { width: 14 }, // F
+      { width: 4 }, { width: 4 }, { width: 4 }, { width: 4 }, { width: 4 }, // G..K
+      { width: 40 }, // L
+      { width: 10 }, // M
+      { width: 10 }, // N
+      { width: 10 }, // O
+      { width: 14 }, // P
     ];
 
+    // Primary Block (B4:F25)
     wsPct.getCell('B4').value = 'لا يتم التعديل على تلك النسب';
-    for (let col = 2; col <= 6; col++) {
-      styleCell(wsPct.getRow(4).getCell(col), { fillArgb: 'FFFF0000', fontColorArgb: 'FFFFFFFF', bold: true, align: 'right', border: DARK_BORDER });
-    }
+    wsPct.getCell('C4').value = 'تفصيلي';
+    styleCell(wsPct.getCell('B4'), { bold: true, align: 'right', border: THIN_BORDER });
+    styleCell(wsPct.getCell('C4'), { bold: true, align: 'center', border: THIN_BORDER });
 
-    wsPct.getCell('B5').value = 'نسبة الضريبة المضافة (VAT)';
+    wsPct.getCell('B5').value = 'نسبة الضريبة المضافة';
     wsPct.getCell('F5').value = vatDec;
-    styleCell(wsPct.getCell('B5'), { bold: true, align: 'right' });
-    styleCell(wsPct.getCell('F5'), { bold: true, numFmt: '0.0%' });
+    styleCell(wsPct.getCell('B5'), { align: 'right', border: THIN_BORDER });
+    styleCell(wsPct.getCell('F5'), { fillArgb: 'FFFF0000', fontColorArgb: 'FFFFFFFF', bold: true, numFmt: '0.0%', border: THIN_BORDER });
 
-    wsPct.getCell('B6').value = 'نسبة تأمينات + أرباح تجارية + دمغات';
     const isDefaultIns = Math.abs(insDec - 0.066) < 1e-6;
+    wsPct.getCell('B6').value = 'نسبة تأمينات + أرباح تجارية + دمغات';
     wsPct.getCell('C6').value = isDefaultIns ? 0.036 : insDec;
     wsPct.getCell('D6').value = isDefaultIns ? 0.02 : 0;
     wsPct.getCell('E6').value = isDefaultIns ? 0.01 : 0;
     wsPct.getCell('F6').value = { formula: 'C6+D6+E6' };
-    styleCell(wsPct.getCell('B6'), { bold: true, align: 'right' });
-    ['C6', 'D6', 'E6', 'F6'].forEach((ref) => styleCell(wsPct.getCell(ref), { bold: ref === 'F6', numFmt: '0.0%' }));
+    styleCell(wsPct.getCell('B6'), { align: 'right', border: THIN_BORDER });
+    ['C6', 'D6', 'E6'].forEach((ref) => styleCell(wsPct.getCell(ref), { numFmt: '0.0%', border: THIN_BORDER }));
+    styleCell(wsPct.getCell('F6'), { fillArgb: 'FFFF0000', fontColorArgb: 'FFFFFFFF', bold: true, numFmt: '0.0%', border: THIN_BORDER });
 
-    wsPct.getCell('B8').value = 'إجمالي نسب الضرائب و التأمينات و خلافه';
+    wsPct.getCell('B8').value = 'إجمالي نسب الضرائب و التامينات و خلافه';
     wsPct.getCell('F8').value = { formula: 'SUM(F5:F6)' };
-    styleCell(wsPct.getCell('B8'), { fillArgb: 'FFFCE4D6', bold: true, align: 'right', border: DARK_BORDER });
-    styleCell(wsPct.getCell('F8'), { fillArgb: 'FFFCE4D6', bold: true, numFmt: '0.0%', border: DARK_BORDER });
-
-    wsPct.getCell('B13').value = 'نسب المشروع (المصاريف والأرباح)';
-    for (let col = 2; col <= 6; col++) {
-      styleCell(wsPct.getRow(13).getCell(col), { fillArgb: 'FFFF0000', fontColorArgb: 'FFFFFFFF', bold: true, align: 'right', border: DARK_BORDER });
-    }
+    styleCell(wsPct.getCell('B8'), { bold: true, align: 'right', border: THIN_BORDER });
+    styleCell(wsPct.getCell('F8'), { fillArgb: 'FFFF0000', fontColorArgb: 'FFFFFFFF', bold: true, numFmt: '0.0%', border: THIN_BORDER });
 
     wsPct.getCell('B14').value = 'نسبة التجهيزات و المصاريف و المحملات';
     wsPct.getCell('F14').value = ovhDec;
-    styleCell(wsPct.getCell('B14'), { bold: true, align: 'right' });
-    styleCell(wsPct.getCell('F14'), { bold: true, numFmt: '0.0%' });
+    styleCell(wsPct.getCell('B14'), { align: 'right', border: THIN_BORDER });
+    styleCell(wsPct.getCell('F14'), { numFmt: '0.0%', border: THIN_BORDER });
 
     wsPct.getCell('B15').value = 'نسبة الربح';
     wsPct.getCell('F15').value = prfDec;
-    styleCell(wsPct.getCell('B15'), { bold: true, align: 'right' });
-    styleCell(wsPct.getCell('F15'), { bold: true, numFmt: '0.0%' });
+    styleCell(wsPct.getCell('B15'), { bold: true, align: 'right', border: THIN_BORDER });
+    styleCell(wsPct.getCell('F15'), { bold: true, numFmt: '0.0%', border: THIN_BORDER });
 
     wsPct.getCell('B21').value = 'إجمالي نسب المشروع';
     wsPct.getCell('F21').value = { formula: 'F8+F14+F15' };
-    styleCell(wsPct.getCell('B21'), { fillArgb: 'FFE2EFDA', bold: true, align: 'right', border: DARK_BORDER });
-    styleCell(wsPct.getCell('F21'), { fillArgb: 'FFE2EFDA', bold: true, numFmt: '0.0%', border: DARK_BORDER });
+    styleCell(wsPct.getCell('B21'), { bold: true, align: 'right', border: THIN_BORDER });
+    styleCell(wsPct.getCell('F21'), { bold: true, numFmt: '0.0%', border: THIN_BORDER });
+
+    wsPct.getCell('B25').value = 'نسبة المشروع بمثيلتها قبل تعديل الضريبة';
+    wsPct.getCell('F25').value = { formula: 'F21-0.061' };
+    styleCell(wsPct.getCell('B25'), { bold: true, align: 'right', border: THIN_BORDER });
+    styleCell(wsPct.getCell('F25'), { bold: true, numFmt: '0.0%', border: THIN_BORDER });
+
+    // Secondary 25% Reference Block (L4:P21)
+    wsPct.getCell('L4').value = 'نسب ما يعادل دراسة 25 %';
+    wsPct.getCell('M4').value = 'تفصيلي';
+    styleCell(wsPct.getCell('L4'), { bold: true, align: 'right', border: THIN_BORDER });
+    styleCell(wsPct.getCell('M4'), { bold: true, align: 'center', border: THIN_BORDER });
+
+    wsPct.getCell('L5').value = 'نسبة الضريبة المضافة';
+    wsPct.getCell('P5').value = 0.05;
+    styleCell(wsPct.getCell('L5'), { align: 'right', border: THIN_BORDER });
+    styleCell(wsPct.getCell('P5'), { fillArgb: 'FFFF0000', fontColorArgb: 'FFFFFFFF', bold: true, numFmt: '0.0%', border: THIN_BORDER });
+
+    wsPct.getCell('L6').value = 'نسبة تأمينات + أرباح تجارية + دمغات';
+    wsPct.getCell('M6').value = 0.036;
+    wsPct.getCell('N6').value = 0.02;
+    wsPct.getCell('O6').value = 0.01;
+    wsPct.getCell('P6').value = { formula: 'M6+N6+O6' };
+    styleCell(wsPct.getCell('L6'), { align: 'right', border: THIN_BORDER });
+    ['M6', 'N6', 'O6'].forEach((ref) => styleCell(wsPct.getCell(ref), { numFmt: '0.0%', border: THIN_BORDER }));
+    styleCell(wsPct.getCell('P6'), { fillArgb: 'FFFF0000', fontColorArgb: 'FFFFFFFF', bold: true, numFmt: '0.0%', border: THIN_BORDER });
+
+    wsPct.getCell('L8').value = 'إجمالي نسب المشروع';
+    wsPct.getCell('P8').value = { formula: 'SUM(P5:P6)' };
+    styleCell(wsPct.getCell('L8'), { bold: true, align: 'right', border: THIN_BORDER });
+    styleCell(wsPct.getCell('P8'), { fillArgb: 'FFFF0000', fontColorArgb: 'FFFFFFFF', bold: true, numFmt: '0.0%', border: THIN_BORDER });
+
+    wsPct.getCell('L14').value = 'نسبة الربح و التجهيزات و المحملات';
+    wsPct.getCell('P14').value = 0.034;
+    styleCell(wsPct.getCell('L14'), { align: 'right', border: THIN_BORDER });
+    styleCell(wsPct.getCell('P14'), { numFmt: '0.0%', border: THIN_BORDER });
+
+    wsPct.getCell('L15').value = 'نسبة الربح و التجهيزات و المحملات';
+    wsPct.getCell('P15').value = 0.1;
+    styleCell(wsPct.getCell('L15'), { bold: true, align: 'right', border: THIN_BORDER });
+    styleCell(wsPct.getCell('P15'), { bold: true, numFmt: '0.0%', border: THIN_BORDER });
+
+    wsPct.getCell('L21').value = 'إجمالي نسب المشروع';
+    wsPct.getCell('P21').value = { formula: 'P8+P14+P15' };
+    styleCell(wsPct.getCell('L21'), { bold: true, align: 'right', border: THIN_BORDER });
+    styleCell(wsPct.getCell('P21'), { bold: true, numFmt: '0.0%', border: THIN_BORDER });
 
     // =========================================================
     // SHEET 2: 'Analysis' (تحليل الأسعار)
@@ -115,7 +188,7 @@ window.MEPExcelExport = (() => {
       { width: 24 }, // F (6) توصيف خامات
       { width: 10 }, // G (7) وحدة خامة
       { width: 14 }, // H (8) كمية خامة لوحدة البند
-      { width: 14 }, // I (9) هالك خامة
+      { width: 14 }, // I (9) هالك خامة في وحدة البند
       { width: 16 }, // J (10) إجمالي كمية خامة
       { width: 13 }, // K (11) سعر وحدة الخامة
       { width: 15 }, // L (12) تكلفة الخامة لوحدة البند
@@ -128,12 +201,12 @@ window.MEPExcelExport = (() => {
       { width: 15 }, // S (19) تكلفة مصنعية لوحدة البند
       { width: 17 }, // T (20) إجمالي تكلفة المصنعية
       { width: 16 }, // U (21) تكلفة وحدة البند المستهدفة
-      { width: 18 }, // V (22) تكلفة الوحدة المستهدفة شامل الضريبة
+      { width: 18 }, // V (22) تكلفة الوحدة المستهدفة شامل الضريبة 14%
       { width: 18 }, // W (23) إجمالي التكلفة المستهدفة شامل الضريبة
-      { width: 14 }, // X (24) نسبة التجهيزات والمحملات
+      { width: 14 }, // X (24) نسبة التجهيزات و المصاريف المحملات
       { width: 12 }, // Y (25) نسبة الأرباح
       { width: 16 }, // Z (26) إجمالي الربح
-      { width: 18 }, // AA (27) تكلفة وحدة شامل ضريبة وأرباح ومحملات
+      { width: 18 }, // AA (27) تكلفة وحدة شامل ضريبة و أرباح و محملات
       { width: 18 }, // AB (28) فئة تحليلية في حال ضريبة منفصلة
       { width: 18 }, // AC (29) فئة البند التحليلية
       { width: 16 }, // AD (30) فئة البند النهائية
@@ -142,6 +215,11 @@ window.MEPExcelExport = (() => {
       { width: 16 }, // AJ (36) قيمة إحتياطي لوحدة البند
       { width: 18 }, // AK (37) قيمة إحتياطي للإجمالي كمية البند
     ];
+
+    wsAnalysis.getCell('B2').value = 'تحليل أسعار بنود مشروع';
+    styleCell(wsAnalysis.getCell('B2'), { bold: true, align: 'right', border: null });
+    wsAnalysis.getCell('F2').value = 'مقايسة الأعمال الميكانيكية';
+    styleCell(wsAnalysis.getCell('F2'), { bold: true, align: 'right', border: null });
 
     const analysisHeaders = [
       { col: 2, text: '#', fill: 'FFFFFFFF' },
@@ -164,22 +242,22 @@ window.MEPExcelExport = (() => {
       { col: 19, text: 'تكلفة مصنعية لوحدة البند', fill: 'FFE2EFDA' },
       { col: 20, text: 'إجمالي تكلفة المصنعية لإجمالي كمية البند', fill: 'FFDDEBF7' },
       { col: 21, text: 'تكلفة وحدة البند المستهدفة', fill: 'FFFCE4D6' },
-      { col: 22, text: 'تكلفة الوحدة المستهدفة شامل الضريبة', fill: 'FFFCE4D6' },
+      { col: 22, text: 'تكلفة الوحدة المستهدفة شامل الضريبة 14%', fill: 'FFFCE4D6' },
       { col: 23, text: 'إجمالي التكلفة المستهدفة شامل الضريبة', fill: 'FFFCE4D6' },
-      { col: 24, text: 'نسبة التجهيزات والمحملات', fill: 'FFFF0000', font: 'FFFFFFFF' },
+      { col: 24, text: 'نسبة التجهيزات و المصاريف المحملات', fill: 'FFFF0000', font: 'FFFFFFFF' },
       { col: 25, text: 'نسبة الأرباح', fill: 'FFFF0000', font: 'FFFFFFFF' },
       { col: 26, text: 'إجمالي الربح', fill: 'FFFF0000', font: 'FFFFFFFF' },
-      { col: 27, text: 'تكلفة وحدة شامل ضريبة وأرباح ومحملات', fill: 'FFFF0000', font: 'FFFFFFFF' },
-      { col: 28, text: 'فئة تحليلية في حال ضريبة منفصلة', fill: 'FFFFF2CC' },
-      { col: 29, text: 'فئة البند التحليلية', fill: 'FFFFF2CC' },
-      { col: 30, text: 'فئة البند النهائية', fill: 'FFFFF2CC' },
-      { col: 31, text: 'إجمالي قيمة البند النهائية', fill: 'FFFFF2CC' },
-      { col: 36, text: 'قيمة إحتياطي لوحدة البند', fill: 'FFFFF2CC' },
-      { col: 37, text: 'قيمة إحتياطي للإجمالي كمية البند', fill: 'FFFFF2CC' },
+      { col: 27, text: 'تكلفة وحدة شامل ضريبة و أرباح و محملات', fill: 'FFFF0000', font: 'FFFFFFFF' },
+      { col: 28, text: 'فئة تحليلية في حال ضريبة منفصلة', fill: 'FFFFFFFF' },
+      { col: 29, text: 'فئة البند التحليلية', fill: 'FFFFFFFF' },
+      { col: 30, text: 'فئة البند النهائية', fill: 'FFFFFFFF' },
+      { col: 31, text: 'إجمالي قيمة البند النهائية', fill: 'FFFFFFFF' },
+      { col: 36, text: 'قيمة إحتياطي لوحدة البند', fill: 'FFFFFFFF' },
+      { col: 37, text: 'قيمة إحتياطي للإجمالي كمية البند', fill: 'FFFFFFFF' },
     ];
 
     const headerRow = wsAnalysis.getRow(4);
-    headerRow.height = 38;
+    headerRow.height = 40;
     analysisHeaders.forEach((h) => {
       const cell = headerRow.getCell(h.col);
       cell.value = h.text;
@@ -193,11 +271,11 @@ window.MEPExcelExport = (() => {
       });
     });
 
-    const depts = Array.isArray(db.departments) && db.departments.length > 0
-      ? db.departments
-      : ['تكييف وتهوية (HVAC)'];
+    const depts =
+      Array.isArray(db.departments) && db.departments.length > 0
+        ? db.departments
+        : ['تكييف وتهوية (HVAC)'];
 
-    // Group items by department preserving department order
     const deptGroups = [];
     depts.forEach((dept) => {
       const deptItems = items.filter((it) => (it.department || depts[0]) === dept);
@@ -205,7 +283,6 @@ window.MEPExcelExport = (() => {
         deptGroups.push({ dept, items: deptItems });
       }
     });
-    // Any items with a department not in db.departments
     const extraItems = items.filter((it) => it.department && !depts.includes(it.department));
     if (extraItems.length > 0) {
       deptGroups.push({ dept: extraItems[0].department, items: extraItems });
@@ -215,15 +292,14 @@ window.MEPExcelExport = (() => {
     const deptRanges = [];
 
     deptGroups.forEach((group) => {
-      // Yellow highlighted Department Section Header Row
+      // Yellow Section Header Row (#FFFF00): ONLY English section title in Column C, Column B empty
       const deptHeaderRow = wsAnalysis.getRow(curRow);
       deptHeaderRow.height = 24;
-      deptHeaderRow.getCell(2).value = 'القسم:';
-      deptHeaderRow.getCell(3).value = group.dept;
+      deptHeaderRow.getCell(3).value = toEnglishSectionTitle(group.dept);
       for (let col = 2; col <= 31; col++) {
         styleCell(deptHeaderRow.getCell(col), {
-          fillArgb: 'FFFFF200',
-          fontColorArgb: 'FF0F172A',
+          fillArgb: 'FFFFFF00',
+          fontColorArgb: 'FF000000',
           bold: true,
           align: col === 3 ? 'right' : 'center',
           border: DARK_BORDER,
@@ -239,8 +315,8 @@ window.MEPExcelExport = (() => {
         const blockHeight = Math.max(1, checkedMats.length, checkedLabs.length);
         const rStart = curRow;
         const rEnd = curRow + blockHeight - 1;
+        const itemCalc = Calc.calcItem(item, percentages);
 
-        // Main item identity on rStart
         const rowMain = wsAnalysis.getRow(rStart);
         rowMain.getCell(2).value = item.code;
         rowMain.getCell(3).value = item.description;
@@ -252,7 +328,6 @@ window.MEPExcelExport = (() => {
         styleCell(rowMain.getCell(4), { align: 'center' });
         styleCell(rowMain.getCell(5), { bold: true, numFmt: '#,##0.00' });
 
-        // Sub-rows for checked materials & labor stages
         for (let i = 0; i < blockHeight; i++) {
           const r = rStart + i;
           const row = wsAnalysis.getRow(r);
@@ -319,7 +394,7 @@ window.MEPExcelExport = (() => {
           }
         }
 
-        // Main Item Summary Formulas on rStart
+        // Exact Item Top Row Formulas
         rowMain.getCell(21).value = { formula: `(SUM(L${rStart}:L${rEnd}))+(SUM(S${rStart}:S${rEnd}))` }; // U
         rowMain.getCell(22).value = { formula: `U${rStart}*(1+'%'!$F$5)` }; // V
         rowMain.getCell(23).value = { formula: `E${rStart}*V${rStart}` }; // W
@@ -328,16 +403,8 @@ window.MEPExcelExport = (() => {
         rowMain.getCell(26).value = { formula: `W${rStart}*Y${rStart}` }; // Z
         rowMain.getCell(27).value = { formula: `V${rStart}*(1+X${rStart}+Y${rStart})` }; // AA
         rowMain.getCell(28).value = { formula: `AC${rStart}/(1+'%'!$F$5)` }; // AB
-        rowMain.getCell(29).value = { formula: `(U${rStart}+V${rStart}*(X${rStart}+Y${rStart}))/(1-'%'!$F$8)` }; // AC
-
-        if (item.isManualRate && Number.isFinite(parseFloat(item.manualRate))) {
-          rowMain.getCell(30).value = Number(item.manualRate);
-        } else if (roundingStep > 0) {
-          rowMain.getCell(30).value = { formula: `CEILING(AC${rStart},${roundingStep})` };
-        } else {
-          rowMain.getCell(30).value = { formula: `AC${rStart}` };
-        }
-
+        rowMain.getCell(29).value = { formula: `(AA${rStart}-(U${rStart}*'%'!$F$5))/(1-('%'!$F$8))` }; // AC
+        rowMain.getCell(30).value = Number(itemCalc.finalUnitRate.toFixed(2)); // AD: Exact rounded/manual rate from UI
         rowMain.getCell(31).value = { formula: `E${rStart}*AD${rStart}` }; // AE
         rowMain.getCell(36).value = { formula: `AD${rStart}-AC${rStart}` }; // AJ
         rowMain.getCell(37).value = { formula: `E${rStart}*AJ${rStart}` }; // AK
@@ -349,15 +416,14 @@ window.MEPExcelExport = (() => {
         styleCell(rowMain.getCell(25), { numFmt: '0.0%' });
         styleCell(rowMain.getCell(26), { numFmt: '#,##0.00' });
         styleCell(rowMain.getCell(27), { numFmt: '#,##0.00' });
-        styleCell(rowMain.getCell(28), { fillArgb: 'FFFFF2CC', numFmt: '#,##0.00' });
-        styleCell(rowMain.getCell(29), { fillArgb: 'FFFFF2CC', bold: true, numFmt: '#,##0.00' });
-        styleCell(rowMain.getCell(30), { fillArgb: 'FFFFF2CC', bold: true, numFmt: '#,##0.00' });
-        styleCell(rowMain.getCell(31), { fillArgb: 'FFFFF2CC', bold: true, numFmt: '#,##0.00' });
-        styleCell(rowMain.getCell(36), { fillArgb: 'FFFFF2CC', numFmt: '#,##0.00' });
-        styleCell(rowMain.getCell(37), { fillArgb: 'FFFFF2CC', bold: true, numFmt: '#,##0.00' });
+        styleCell(rowMain.getCell(28), { numFmt: '#,##0.00' });
+        styleCell(rowMain.getCell(29), { bold: true, numFmt: '#,##0.00' });
+        styleCell(rowMain.getCell(30), { bold: true, numFmt: '#,##0.00' });
+        styleCell(rowMain.getCell(31), { bold: true, numFmt: '#,##0.00' });
+        styleCell(rowMain.getCell(36), { numFmt: '#,##0.00' });
+        styleCell(rowMain.getCell(37), { bold: true, numFmt: '#,##0.00' });
 
-        // Advance by blockHeight + 2 blank separator rows
-        curRow += blockHeight + 2;
+        curRow += blockHeight + 2; // 2 blank separator rows
       });
 
       const deptEndRow = curRow - 3;
@@ -369,45 +435,67 @@ window.MEPExcelExport = (() => {
     // =========================================================
     const wsSum = wb.addWorksheet('Summary', { views: [{ rightToLeft: true }] });
     wsSum.columns = [
-      { width: 4 }, { width: 40 }, { width: 10 }, { width: 10 }, { width: 10 },
-      { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 },
-      { width: 24 },
+      { width: 4 },  // A
+      { width: 4 },  // B
+      { width: 44 }, // C
+      { width: 10 }, // D
+      { width: 10 }, // E
+      { width: 22 }, // F
+      { width: 10 }, // G
+      { width: 10 }, // H
+      { width: 10 }, // I
+      { width: 12 }, // J
+      { width: 20 }, // K
+      { width: 10 }, // L
+      { width: 10 }, // M
+      { width: 18 }, // N
+      { width: 16 }, // O
     ];
 
-    wsSum.getCell('B3').value = 'ملخص إجماليات مشروع';
-    styleCell(wsSum.getCell('B3'), { fillArgb: 'FF1E3A8A', fontColorArgb: 'FFFFFFFF', bold: true, align: 'right', border: DARK_BORDER });
-    styleCell(wsSum.getCell('K3'), { fillArgb: 'FF1E3A8A', fontColorArgb: 'FFFFFFFF', bold: true, align: 'center', border: DARK_BORDER });
-    wsSum.getCell('K3').value = new Date().toISOString().slice(0, 10);
+    // Row 2: Title, Project Ref, Date
+    wsSum.getCell('C2').value = 'ملخص إجماليات مشروع';
+    wsSum.getCell('F2').value = { formula: 'Analysis!F2' };
+    wsSum.getCell('N2').value = 'تاريخ :';
+    wsSum.getCell('O2').value = { formula: 'TODAY()' };
+    styleCell(wsSum.getCell('C2'), { fillArgb: 'FFFFFFFF', fontColorArgb: 'FF000000', bold: true, align: 'right', border: THIN_BORDER });
+    styleCell(wsSum.getCell('F2'), { fillArgb: 'FFFFFFFF', fontColorArgb: 'FF000000', bold: true, align: 'center', border: THIN_BORDER });
+    styleCell(wsSum.getCell('N2'), { fillArgb: 'FFFFFFFF', fontColorArgb: 'FF000000', bold: true, align: 'center', border: THIN_BORDER });
+    styleCell(wsSum.getCell('O2'), { fillArgb: 'FFFFFFFF', fontColorArgb: 'FF000000', bold: true, align: 'center', numFmt: 'yyyy-mm-dd', border: THIN_BORDER });
 
-    const summaryRows = [
-      { row: 5, label: 'إجمالي قيمة المقايسة ج.م', formula: 'SUM(Analysis!AE:AE)', fmt: '#,##0.00', fill: 'FFE2EFDA' },
-      { row: 7, label: 'إجمالي قيمة إحتياطي المقايسة ج.م', formula: 'SUM(Analysis!AK:AK)', fmt: '#,##0.00', fill: 'FFFFF2CC' },
-      { row: 9, label: 'إجمالي التكلفة المستهدفة شامل الضريبة', formula: 'SUM(Analysis!W:W)', fmt: '#,##0.00', fill: 'FFFCE4D6' },
-      { row: 11, label: 'نسبة دراسة المشروع النهائية', formula: 'IF(Summary!K9=0,0,SUM(Analysis!Z:Z)/Summary!K9)', fmt: '0.0%', fill: 'FFDDEBF7' },
-    ];
+    // Row 5, 7, 9, 11: Exact coordinates matching Mosque Building mac.xlsx
+    wsSum.getCell('C5').value = 'إجمالي قيمة المقايسة    ج.م';
+    wsSum.getCell('N5').value = { formula: 'SUM(Analysis!AE:AE)' };
+    styleCell(wsSum.getCell('C5'), { fillArgb: 'FFFFFFFF', fontColorArgb: 'FF000000', bold: true, align: 'right', border: THIN_BORDER });
+    styleCell(wsSum.getCell('N5'), { fillArgb: 'FFFFFFFF', fontColorArgb: 'FF000000', bold: true, align: 'center', numFmt: '#,##0.00', border: THIN_BORDER });
 
-    summaryRows.forEach((sr) => {
-      const bCell = wsSum.getCell(`B${sr.row}`);
-      const kCell = wsSum.getCell(`K${sr.row}`);
-      bCell.value = sr.label;
-      kCell.value = { formula: sr.formula };
-      styleCell(bCell, { fillArgb: sr.fill, bold: true, align: 'right', border: DARK_BORDER });
-      styleCell(kCell, { fillArgb: sr.fill, bold: true, align: 'center', numFmt: sr.fmt, border: DARK_BORDER });
-    });
+    wsSum.getCell('C7').value = 'إجمالي قيمة إحتياطي المقايسة    ج.م';
+    wsSum.getCell('K7').value = { formula: 'SUM(Analysis!AK:AK)' };
+    styleCell(wsSum.getCell('C7'), { fillArgb: 'FFFFFFFF', fontColorArgb: 'FF000000', bold: true, align: 'right', border: THIN_BORDER });
+    styleCell(wsSum.getCell('K7'), { fillArgb: 'FFFFFFFF', fontColorArgb: 'FF000000', bold: true, align: 'center', numFmt: '#,##0.00', border: THIN_BORDER });
 
-    // Department Breakdown Table in Summary
+    wsSum.getCell('C9').value = 'إجمالي التكلفة المستهدفة شامل الضريبة 14 %';
+    wsSum.getCell('K9').value = { formula: 'SUM(Analysis!W:W)' };
+    styleCell(wsSum.getCell('C9'), { fillArgb: 'FFFFFFFF', fontColorArgb: 'FF000000', bold: true, align: 'right', border: THIN_BORDER });
+    styleCell(wsSum.getCell('K9'), { fillArgb: 'FFFFFFFF', fontColorArgb: 'FF000000', bold: true, align: 'center', numFmt: '#,##0.00', border: THIN_BORDER });
+
+    wsSum.getCell('C11').value = 'نسبة دراسة المشروع النهائية';
+    wsSum.getCell('K11').value = { formula: 'IF(Summary!K9=0,0,(SUM(Analysis!Z:Z))/Summary!K9)' };
+    styleCell(wsSum.getCell('C11'), { fillArgb: 'FFFFFFFF', fontColorArgb: 'FF000000', bold: true, align: 'right', border: THIN_BORDER });
+    styleCell(wsSum.getCell('K11'), { fillArgb: 'FFFFFFFF', fontColorArgb: 'FF000000', bold: true, align: 'center', numFmt: '0.0%', border: THIN_BORDER });
+
+    // Department Breakdown Table starting at Row 14 (C14:K...)
     if (deptRanges.length > 0) {
       let dRow = 14;
-      wsSum.getCell(`B${dRow}`).value = 'ملخص إجماليات الأقسام';
+      wsSum.getCell(`C${dRow}`).value = 'ملخص إجماليات الأقسام';
       wsSum.getCell(`I${dRow}`).value = 'عدد البنود';
       wsSum.getCell(`J${dRow}`).value = 'النسبة %';
       wsSum.getCell(`K${dRow}`).value = 'إجمالي القسم (ج.م)';
-      ['B', 'I', 'J', 'K'].forEach((col) => {
+      ['C', 'I', 'J', 'K'].forEach((col) => {
         styleCell(wsSum.getCell(`${col}${dRow}`), {
-          fillArgb: 'FF1E3A8A',
-          fontColorArgb: 'FFFFFFFF',
+          fillArgb: 'FFF2F4F7',
+          fontColorArgb: 'FF000000',
           bold: true,
-          align: col === 'B' ? 'right' : 'center',
+          align: col === 'C' ? 'right' : 'center',
           border: DARK_BORDER,
         });
       });
@@ -415,30 +503,35 @@ window.MEPExcelExport = (() => {
       dRow += 1;
       const firstDeptRow = dRow;
       deptRanges.forEach((dr) => {
-        wsSum.getCell(`B${dRow}`).value = dr.dept;
+        wsSum.getCell(`C${dRow}`).value = dr.dept;
         wsSum.getCell(`I${dRow}`).value = dr.count;
-        wsSum.getCell(`J${dRow}`).value = { formula: `IF($K$5=0,0,K${dRow}/$K$5)` };
+        wsSum.getCell(`J${dRow}`).value = { formula: `IF($N$5=0,0,K${dRow}/$N$5)` };
         wsSum.getCell(`K${dRow}`).value = { formula: `SUM(Analysis!AE${dr.start}:AE${dr.end})` };
 
-        styleCell(wsSum.getCell(`B${dRow}`), { align: 'right', bold: true, border: THIN_BORDER });
-        styleCell(wsSum.getCell(`I${dRow}`), { align: 'center', border: THIN_BORDER });
-        styleCell(wsSum.getCell(`J${dRow}`), { align: 'center', numFmt: '0.0%', border: THIN_BORDER });
-        styleCell(wsSum.getCell(`K${dRow}`), { align: 'center', bold: true, numFmt: '#,##0.00', border: THIN_BORDER });
+        styleCell(wsSum.getCell(`C${dRow}`), { fillArgb: 'FFFFFFFF', fontColorArgb: 'FF000000', align: 'right', bold: true, border: THIN_BORDER });
+        styleCell(wsSum.getCell(`I${dRow}`), { fillArgb: 'FFFFFFFF', fontColorArgb: 'FF000000', align: 'center', border: THIN_BORDER });
+        styleCell(wsSum.getCell(`J${dRow}`), { fillArgb: 'FFFFFFFF', fontColorArgb: 'FF000000', align: 'center', numFmt: '0.0%', border: THIN_BORDER });
+        styleCell(wsSum.getCell(`K${dRow}`), { fillArgb: 'FFFFFFFF', fontColorArgb: 'FF000000', align: 'center', bold: true, numFmt: '#,##0.00', border: THIN_BORDER });
         dRow += 1;
       });
       const lastDeptRow = dRow - 1;
 
-      wsSum.getCell(`B${dRow}`).value = 'الإجمالي الكلي للأقسام';
+      wsSum.getCell(`C${dRow}`).value = 'الإجمالي الكلي للأقسام';
       wsSum.getCell(`I${dRow}`).value = { formula: `SUM(I${firstDeptRow}:I${lastDeptRow})` };
       wsSum.getCell(`J${dRow}`).value = { formula: `SUM(J${firstDeptRow}:J${lastDeptRow})` };
       wsSum.getCell(`K${dRow}`).value = { formula: `SUM(K${firstDeptRow}:K${lastDeptRow})` };
-      styleCell(wsSum.getCell(`B${dRow}`), { fillArgb: 'FFE2EFDA', align: 'right', bold: true, border: DARK_BORDER });
-      styleCell(wsSum.getCell(`I${dRow}`), { fillArgb: 'FFE2EFDA', align: 'center', bold: true, border: DARK_BORDER });
-      styleCell(wsSum.getCell(`J${dRow}`), { fillArgb: 'FFE2EFDA', align: 'center', bold: true, numFmt: '0.0%', border: DARK_BORDER });
-      styleCell(wsSum.getCell(`K${dRow}`), { fillArgb: 'FFE2EFDA', align: 'center', bold: true, numFmt: '#,##0.00', border: DARK_BORDER });
+      ['C', 'I', 'J', 'K'].forEach((col) => {
+        styleCell(wsSum.getCell(`${col}${dRow}`), {
+          fillArgb: 'FFE2EFDA',
+          fontColorArgb: 'FF000000',
+          bold: true,
+          align: col === 'C' ? 'right' : 'center',
+          numFmt: col === 'J' ? '0.0%' : col === 'K' ? '#,##0.00' : null,
+          border: DARK_BORDER,
+        });
+      });
     }
 
-    // Generate & download .xlsx
     const buffer = await wb.xlsx.writeBuffer();
     const blob = new Blob([buffer], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

@@ -3,7 +3,7 @@
  * Pre-loaded with 23 HVAC items & Mechanical Engineering Departments
  */
 window.MEPStore = (() => {
-  const STORAGE_KEY = 'mep_boq_master_db_v4';
+  const STORAGE_KEY = 'mep_boq_master_db_v5';
 
   const DEFAULT_PERCENTAGES = {
     vat: 14.0,

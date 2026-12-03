@@ -1130,14 +1130,14 @@
     }
   });
 
-  // Reset / Restore Default 23 Items
+  // Reset / Restore Default 74 Items
   document.getElementById('btnResetDemo').addEventListener('click', () => {
-    if (confirm('هل تريد استعادة البيانات الافتراضية (23 بند تكييف وتهوية)؟ سيتم استبدال البيانات الحالية.')) {
+    if (confirm('هل تريد استعادة قاعدة البيانات الافتراضية (74 بنداً — مكافحة حريق وتكييف بأسعار صفرية)؟ سيتم استبدال البيانات الحالية.')) {
       db = Store.resetToSample();
       selectedDepartmentFilter = 'ALL';
       selectedItemId = db.items.length > 0 ? db.items[0].id : null;
       renderAll();
-      showToast('تمت استعادة الـ 23 بنداً الافتراضية بنجاح', 'success');
+      showToast('تمت استعادة الـ 74 بنداً الافتراضية بنجاح', 'success');
     }
   });
 
